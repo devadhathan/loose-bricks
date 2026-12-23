@@ -1,0 +1,17 @@
+// Clothes for The Overlap shopping centre. Everyone keeps their own face; the rest is up to you.
+export const SLOTS = [
+  { id: 'body', name: 'Tops', items: [['none', 'Plain shirt', 0], ['hoodie', 'Hoodie', 120], ['puffer', 'Puffer jacket', 340], ['suit', 'Suit and tie', 900], ['varsity', 'Varsity jacket', 280], ['hivis', 'Hi-vis vest', 60], ['apron', 'Work apron', 45]] },
+  { id: 'legs', name: 'Trousers', items: [['plain', 'Straight fit', 0], ['cargo', 'Cargo', 90], ['stripe', 'Track stripes', 75]] },
+  { id: 'hat', name: 'Hats', items: [['own', 'Own hair', 0], ['hairC', 'Cap', 40], ['beanie', 'Beanie', 35], ['sunhat', 'Sun hat', 60], ['helmet', 'Crash helmet', 220], ['hard', 'Hard hat', 50], ['chef', 'Chef hat', 55], ['crest', 'Spiked crest', 150], ['bun', 'Top bun', 80]] },
+  { id: 'face', name: 'Face', items: [['none', 'Nothing', 0], ['shades', 'Shades', 90], ['goggles', 'Goggles', 110], ['phones', 'Headphones', 160], ['beard', 'Beard', 70]] },
+  { id: 'extra', name: 'Extras', items: [['none', 'Nothing', 0], ['chain', 'Gold chain', 1500], ['scarf', 'Scarf', 45], ['duffel', 'Duffel bag', 130], ['pack', 'Backpack', 85], ['board', 'Surfboard', 240], ['belt', 'Tool belt', 60]] }];
+export const DYES = ['#f4f1ea', '#1c1e21', '#8a8f94', '#c9302a', '#e8772a', '#f2b51c', '#2f9a58', '#3aa6a0', '#1f77b8', '#2b3a6a', '#5b3f8f', '#d66a8a', '#8a5a3c', '#c9b28c'];
+export const SETS = [['Beach day', { body: ['none', '#3aa6a0'], legs: ['plain', '#f2b51c'], hat: ['sunhat', '#e8d6a8'], face: ['shades', '#1c1e21'], extra: ['board', '#e8772a'] }], ['Night shift', { body: ['puffer', '#1c1e21'], legs: ['cargo', '#1c1e21'], hat: ['beanie', '#1c1e21'], face: ['none', '#1c1e21'], extra: ['duffel', '#c9302a'] }], ['Big meeting', { body: ['suit', '#f2b51c'], legs: ['plain', '#1c1e21'], hat: ['own', '#1c1e21'], face: ['shades', '#1c1e21'], extra: ['chain', '#f2b51c'] }], ['Track club', { body: ['varsity', '#1f77b8'], legs: ['stripe', '#1f77b8'], hat: ['hairC', '#1f77b8'], face: ['phones', '#f4f1ea'], extra: ['none', '#fff'] }]];
+export const priceOf = (s, k) => (SLOTS.find(x => x.id === s).items.find(i => i[0] === k) || [0, 0, 0])[2];
+export function dress(base, w) { // base look + what is worn
+  if (!w) return base; const L = { ...base, ex: [] }, had = base.ex || [], lamp = base.face === 'lantern', keep = k => had.find(e => e[0] === k), put = (k, c) => L.ex.push([k, c]);
+  if (w.body) { L.shirt = w.body[1]; if (w.body[0] === 'suit') { L.shirt = '#1c1e21'; put('suit', w.body[1]); } else if (w.body[0] === 'hoodie') { put('hoodie', w.body[1]); if (!lamp) put('hood', w.body[1]); } else if (w.body[0] !== 'none') put(w.body[0], w.body[0] === 'hivis' ? '#e8772a' : w.body[1]); } else for (const k of ['coat', 'suit', 'hivis', 'apron']) if (keep(k)) L.ex.push(keep(k));
+  if (w.legs) { L.pants = w.legs[1]; if (w.legs[0] !== 'plain') L.trim = w.legs[0]; }
+  if (w.hat && !lamp && w.hat[0] !== 'own') { L.ht = w.hat[0]; L.hair = w.hat[1]; if (w.body && w.body[0] === 'hoodie') L.ex = L.ex.filter(e => e[0] !== 'hood'); } else if (w.body && w.body[0] === 'hoodie' && !lamp) L.ht = null;
+  if (w.face) { if (w.face[0] !== 'none' && !lamp) put(w.face[0], w.face[1]); } else for (const k of ['beard', 'goggles', 'phones', 'shades']) if (keep(k)) L.ex.push(keep(k));
+  if (w.extra) { if (w.extra[0] !== 'none') put(w.extra[0], w.extra[1]); } else for (const k of ['chain', 'belt', 'pack']) if (keep(k)) L.ex.push(keep(k)); return L; }
