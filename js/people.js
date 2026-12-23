@@ -1,45 +1,27 @@
 // Articulated brick figures. All parts share the existing instanced animation rig.
-import { sculpt, heads, FACE_IDS, HAIR_IDS, PRINT_IDS } from './heads.js';
+import { addBody } from './body.js';
+import { heads, FACE_IDS, HAIR_IDS, PRINT_IDS } from './heads.js';
 import { THREE, Geo, K, mat, tmp, rgb, pick, rnd, clamp, lerp } from './core.js';
 export const SKIN = ['#8a5a3c', '#e0a878', '#c98a5a', '#f0c8a0', '#6b4430', '#d8a07a'], SHIRT = ['#c9302a', '#1f77b8', '#f0ede4', '#2f9a58', '#e8772a', '#5b3f8f', '#e3b93c', '#3b3f45', '#7fa9b8', '#d66a8a'], PANTS = ['#2b3a55', '#3b3f45', '#6b5a45', '#26282b', '#7a8a90', '#8a3b2e'], HAIR = ['#2a1c14', '#5a3a22', '#c98a3a', '#1a1a1c', '#8a8f94', '#a03c22'];
 const G = () => new Geo();
 const YELLOW = '#ffcd23';
 
-// A C-shaped grip around the original prop anchor. Keep the opening facing forward.
-function grip(step) {
-  const g = G();
-  g.cyl(0, -.27, .01, .071, .1, 16, '#fff');
-  return sculpt(g, (x, y, z) => {
-    const dy = y + .335, dz = z - .078;
-    const ring = Math.abs(Math.hypot(dy, dz) - .089) - .032;
-    const gap = Math.min(dz, .046 - Math.abs(dy));
-    return Math.max(ring, -gap, Math.abs(x) - .074);
-  }, [-.11, -.5, -.09], [.11, -.17, .24], step);
-}
 // Bend everything worn on the head from square to round. Long faces are split first so they follow the curve
 const HEADS = ['hard', 'helmet', 'shades', 'goggles', 'phones', 'hood'];
 function rounded(g) { const o = new Geo(), W = .3, D = .262, put = v => { o.p.push(v[0], v[1], v[2]); o.n.push(v[3], v[4], v[5]); o.c.push(v[6], v[7], v[8]); o.k.push(v[9]); return o.count - 1; }, V = i => [g.p[i * 3], g.p[i * 3 + 1], g.p[i * 3 + 2], g.n[i * 3], g.n[i * 3 + 1], g.n[i * 3 + 2], g.c[i * 3], g.c[i * 3 + 1], g.c[i * 3 + 2], g.k[i]], mid = (a, b) => a.map((q, i) => i === 9 ? q : (q + b[i]) / 2), cut = (a, b, c, n) => { const L = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]), x = L(a, b), y = L(b, c), z = L(c, a), m = Math.max(x, y, z); if (n > 0 && m > .15) { if (m === x) { const q = mid(a, b); cut(a, q, c, n - 1); cut(q, b, c, n - 1); } else if (m === y) { const q = mid(b, c); cut(a, b, q, n - 1); cut(a, q, c, n - 1); } else { const q = mid(c, a); cut(a, b, q, n - 1); cut(q, b, c, n - 1); } return; } o.i.push(put(a), put(b), put(c)); }; for (let i = 0; i < g.i.length; i += 3) cut(V(g.i[i]), V(g.i[i + 1]), V(g.i[i + 2]), 5);
   for (let i = 0; i < o.p.length; i += 3) { const u = o.p[i] / W, v = o.p[i + 2] / D, m = Math.max(Math.abs(u), Math.abs(v)), r = Math.hypot(u, v), s = r > 1e-4 ? lerp(1, m / r, .94) : 1; o.p[i] = u * s * .305; o.p[i + 2] = v * s * .297; const ny = o.n[i + 1], h = Math.sqrt(Math.max(0, 1 - ny * ny)); if (r > .3 && Math.abs(ny) < .92) { const a = o.p[i], b = o.p[i + 2], l = Math.hypot(a, b) || 1, sg = Math.sign(o.n[i] * a + o.n[i + 2] * b) || 1; o.n[i] = a / l * h * sg; o.n[i + 2] = b / l * h * sg; } } return o; }
 function parts() { const o = {}; let g; heads(o);
-  g = o.torso = G(); g.cyl(-.33, -.01, 0, .13, .66, 18, '#26282b', K.raw, 'x'); g.soft(0, .09, 0, .64, .15, .38, .04, '#26282b', K.raw); g.soft(0, .09, .19, .13, .1, .03, .012, '#d6b04a', K.raw);
-  g.box(0, .45, 0, .71, .60, .4, '#fff', 0, .018, 0, (p, n) => {
-    p[0] *= 1 - .29 * p[1];
-    n[1] += Math.abs(n[0]) * .103;
-  });
-  for (const s of [-1, 1]) { g.cyl(s > 0 ? .34 : -.44, .63, 0, .11, .1, 18, '#fff', 0, 'x'); g.box(s * .11, .67, .212, .15, .035, .02, '#fff', 0, .008, 0, null, 0); g.soft(s * .19, .48, .2, .17, .14, .03, .012, '#fff'); g.box(s * .19, .54, .218, .17, .025, .012, '#fff', 0, .005); } g.box(0, .44, .206, .018, .5, .014, '#1c1e21', K.raw, .004); for (let i = 0; i < 4; i++) g.cyl(.04, .3 + i * .11, .205, .015, .014, 8, '#e8e6df', K.raw, 'z');
-  // limbs are split at the elbow, knee and ankle so they can bend. Each part hangs from its own joint.
-  g = o.arm = G(); g.cyl(-.1, 0, 0, .125, .2, 18, '#fff', 0, 'x', .125, .03); g.soft(0, -.13, 0, .2, .3, .22, .07, '#fff');
-  g = o.fore = G(); g.cyl(-.102, 0, 0, .092, .204, 16, '#fff', 0, 'x'); g.soft(0, -.1, .008, .185, .2, .2, .06, '#fff'); g.cyl(0, -.21, .008, .1, .05, 14, '#fff');
-  o.hand = grip(.012);
-  o['hand~'] = grip(.021);
-  g = o.thigh = G();
-  g.cyl(-.147, 0, 0, .157, .294, 24, '#fff', 0, 'x');
-  g.box(0, -.151, 0, .294, .306, .31, '#fff', 0, .012);
-  g = o.shin = G();
-  g.cyl(-.144, 0, 0, .137, .288, 18, '#fff', 0, 'x');
-  g.box(0, -.14, 0, .294, .28, .31, '#fff', 0, .012);
-  g = o.boot = G();
-  g.box(0, -.021, .061, .295, .158, .432, '#fff', 0, .012);
+  g = o.torso = addBody(G(), 'shell');
+  for (const s of [-1, 1]) { g.box(s * .11, .67, .212, .15, .035, .02, '#fff', 0, .008, 0, null, 0); g.soft(s * .19, .48, .2, .17, .14, .03, .012, '#fff'); g.box(s * .19, .54, .218, .17, .025, .012, '#fff', 0, .005); } g.box(0, .44, .206, .018, .5, .014, '#1c1e21', K.raw, .004); for (let i = 0; i < 4; i++) g.cyl(.04, .3 + i * .11, .205, .015, .014, 8, '#e8e6df', K.raw, 'z');
+  o.hip = addBody(G(), 'hip');
+  for (const side of [-1, 1]) {
+    const suffix = side > 0 ? 'R' : 'L';
+    o['leg' + suffix] = addBody(G(), 'leg' + suffix, side * .552, 1.284);
+    for (const part of ['arm', 'hand']) {
+      const key = part + suffix;
+      o[key] = addBody(G(), key, side * .82, 3.15);
+    }
+  }
   g = o.gun = G(); g.box(0, -.62, .26, .1, .14, .6, '#e8772a', 0, .02); g.box(0, -.74, .1, .09, .2, .13, '#26282b', 0, .02); g.cyl(0, -.62, .54, .05, .12, 10, '#26282b', 0, 'z'); g.box(0, -.52, .16, .09, .08, .3, '#f2b51c', 0, .02);
   // the rest of the toy box: each blaster fires studs of a different sort
   g = o.scatter = G(); g.soft(0, -.62, .3, .16, .16, .5, .03, '#2f5f9a'); for (const s of [-1, 1]) g.cyl(s * .045, -.6, .54, .045, .3, 12, '#26282b', 0, 'z'); g.soft(0, -.68, .56, .17, .09, .2, .03, '#f2b51c'); g.box(0, -.74, .1, .09, .2, .13, '#26282b', 0, .02); g.stud(0, -.545, .2, '#2f5f9a', 12);
@@ -72,37 +54,54 @@ function parts() { const o = {}; let g; heads(o);
   g = o.varsity = G(); g.soft(0, .32, 0, .7, .38, .43, .07, '#fff'); g.soft(0, .6, 0, .8, .3, .45, .09, '#fff'); for (const y of [.13, .755]) g.box(0, y, 0, .69 - (y > .5) * .2, .05, .44, '#f4f1ea', K.raw, .012); g.box(0, .44, .222, .02, .56, .015, '#f4f1ea', K.raw, .004); g.soft(.2, .58, .228, .16, .17, .02, .008, '#f4f1ea', K.raw); g.box(.2, .58, .242, .09, .1, .008, '#c9302a', K.raw, .003); for (let i = 0; i < 4; i++) g.cyl(-.03, .24 + i * .12, .228, .016, .012, 8, '#d9b56a', K.raw, 'z');
   g = o.scarf = G(); g.soft(0, .76, 0, .5, .15, .48, .06, '#fff'); g.soft(.14, .55, .235, .15, .42, .06, .02, '#fff'); for (let i = 0; i < 3; i++) { g.box(.14, .42 + i * .1, .268, .152, .03, .008, '#f4f1ea', K.raw, .003); g.box(.09 + i * .05, .32, .235, .025, .07, .02, '#fff', 0, .005); }
   g = o.duffel = G(); g.cyl(-.36, .16, -.34, .19, .72, 18, '#fff', 0, 'x', .19, .05); for (const s of [-1, 1]) g.cyl(s * .22 - .03, .16, -.34, .198, .06, 18, '#1c1e21', K.raw, 'x'); g.box(0, .345, -.34, .5, .02, .03, '#d9b56a', K.chrome, .006); for (let i = 0; i < 9; i++) { const t = i / 8, a = (t - .5) * 2; g.box(lerp(-.34, .34, t), .34 + (1 - a * a) * .1 + t * .28, .235, .1, .05, .025, '#1c1e21', K.raw, .008, K.raw, null, 0); } g.box(-.2, .52, -.22, .05, .5, .03, '#1c1e21', K.raw, .008);
-  g = o.cargo = G(); for (const s of [-1, 1]) g.soft(s * .15, -.17, 0, .05, .17, .2, .015, '#fff'); g.box(0, -.1, .15, .2, .02, .02, '#fff', 0, .005);
-  g = o.stripe = G(); for (const s of [-1, 1]) g.box(s * .139, -.16, 0, .012, .28, .06, '#f4f1ea', K.raw, .003);
+  g = o.cargo = G(); for (const s of [-1, 1]) g.soft(s * .182, -.17, 0, .05, .17, .2, .015, '#fff'); g.box(0, -.1, .164, .2, .02, .02, '#fff', 0, .005);
+  g = o.stripe = G(); for (const s of [-1, 1]) g.box(s * .182, -.16, 0, .012, .28, .06, '#f4f1ea', K.raw, .003);
   g = o.board = G(); g.box(.1, .5, -.32, .5, 2.1, .08, '#fff', 0, .04); g.box(.1, .5, -.37, .1, 2, .02, '#f0ede4', K.raw, .01);
-  g = o.belt = G(); for (const s of [-1, 1]) g.box(s * .32, .02, .06, .1, .24, .2, '#a8703f', K.raw, .02); g.box(.34, .16, .06, .05, .2, .05, '#d6d8d8', K.chrome, .01);
+  g = o.belt = G(); for (const s of [-1, 1]) g.box(s * .362, .02, .095, .1, .24, .24, '#a8703f', K.raw, .02); g.box(.38, .16, .19, .05, .2, .05, '#d6d8d8', K.chrome, .01);
   return o; }
 const ON_HEAD = new Set(['hood', 'beard', 'shades', 'goggles', 'phones', 'under']), HAIRY = new Set(HAIR_IDS);
-const clamp1 = v => v < -1 ? -1 : v > 1 ? 1 : v, smooth = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+const smooth = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 // Seconds for two steps at a given speed. Walking and running share one curve, so there is no pop between them.
 export const cycle = v => v < .1 ? 1 : lerp(.95, .4, smooth(v / 6.5));
 export const gait = (p, dt) => { p.ph = (p.ph || 0) + dt / cycle(p.sp || 0) * smooth((p.sp || 0) / .3); const dv = (p.sp - (p.ps ?? p.sp)) / Math.max(dt, .004), dh = ((p.h - (p.ph0 ?? p.h) + 9.4248) % 6.2832 - 3.1416) / Math.max(dt, .004); p.ps = p.sp; p.ph0 = p.h; const k = Math.min(1, dt * 7); p.lean = lerp(p.lean || 0, clamp(dv * .018, -.16, .16), k); p.bank = lerp(p.bank || 0, clamp(dh * p.sp * .012, -.2, .2), k); };
 export class People {
-  constructor(scene, max = 96) { const P = parts(); for (const k of HEADS) P[k] = rounded(P[k]); this.m = {}; for (const k in P) { const n = ['arm', 'fore', 'hand', 'hand~', 'thigh', 'shin', 'boot', 'cargo', 'stripe'].includes(k) ? max * 2 : max, m = new THREE.InstancedMesh(P[k].build(), mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); this.m[k] = m; } this.o = new THREE.Matrix4(); this.a = new THREE.Matrix4(); this.b = new THREE.Matrix4(); this.u = new THREE.Matrix4(); this.p = new THREE.Matrix4(); this.h = new THREE.Matrix4(); this.j = new THREE.Matrix4(); this.e = new THREE.Euler(); }
+  constructor(scene, max = 96) { const P = parts(); for (const k of HEADS) P[k] = rounded(P[k]); this.m = {}; for (const k in P) { const n = ['cargo', 'stripe'].includes(k) ? max * 2 : max, m = new THREE.InstancedMesh(P[k].build(), mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); this.m[k] = m; } this.o = new THREE.Matrix4(); this.a = new THREE.Matrix4(); this.b = new THREE.Matrix4(); this.u = new THREE.Matrix4(); this.p = new THREE.Matrix4(); this.h = new THREE.Matrix4(); this.j = new THREE.Matrix4(); this.e = new THREE.Euler(); }
   begin() { for (const k in this.m) this.m[k].count = 0; }
   put(k, M, c) { const m = this.far && this.m[k + '~'] || this.m[k], i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } M.toArray(m.instanceMatrix.array, i * 16); const q = rgb(c), A = m.instanceColor.array; A[i * 3] = q[0]; A[i * 3 + 1] = q[1]; A[i * 3 + 2] = q[2]; }
   // child joint: M = parent * move(x,y,z) * turn(rx,ry,rz)
   joint(out, par, x, y, z, rx = 0, ry = 0, rz = 0) { out.makeRotationFromEuler(this.e.set(rx, ry, rz, 'YXZ')); out.setPosition(x, y, z); return out.premultiply(par); }
-  leg(side, hipY, fz, fy, toe, splay, c) { // two-bone reach from hip to ankle, knee always forwards
-    const L = .305, dy = hipY - fy, D = Math.min(Math.hypot(fz, dy), L * 2 - .004), th = Math.atan2(fz, dy), A = Math.acos(clamp1(D / (2 * L))), J = this.a; this.joint(J, this.p, side * .155, 0, 0, -(th + A), 0, side * splay); this.put('thigh', J, c); if (this.trim) this.put(this.trim, J, c); this.joint(this.j, J, 0, -L, 0, A * 2); this.put('shin', this.j, c); this.joint(this.h, this.j, 0, -L, 0, th - A + toe); this.put('boot', this.h, c); }
-  arm(side, rx, bend, rz, L, gun, ry = 0) { const J = this.a; this.joint(J, this.u, side * .46, .66, 0, rx, ry, side * rz); this.put('arm', J, L.shirt); this.joint(this.j, J, 0, -.26, 0, -bend); this.put('fore', this.j, L.top ? YELLOW : L.shirt); this.put('hand', this.j, YELLOW); if (gun) this.put(gun === true ? 'gun' : gun, this.j, '#fff'); }
+  leg(side, hipY, fz, fy, toe, splay, c) {
+    // One solid leg per hip. Follow the foot target without bending the mould.
+    const swing = Math.atan2(fz, Math.max(.035, hipY - fy - .142));
+    this.joint(this.a, this.p, side * .2186, -.1422, 0, -swing, 0, side * splay);
+    this.put(side > 0 ? 'legR' : 'legL', this.a, c);
+    if (this.trim) this.put(this.trim, this.a, c);
+  }
+  arm(side, rx, bend, rz, L, gun, ry = 0) {
+    const suffix = side > 0 ? 'R' : 'L';
+    // The source arm already includes its resting elbow bend and outward angle.
+    const pitch = rx - .54 * (bend - .52);
+    const J = this.joint(this.a, this.u, side * .32472, .59677, 0, pitch, ry, side * (rz - .18));
+    this.put('arm' + suffix, J, L.shirt);
+    this.put('hand' + suffix, J, YELLOW);
+    if (gun) {
+      const grip = this.joint(this.j, J, side * .178, -.5, .277, rx - bend - pitch);
+      grip.multiply(this.b.makeTranslation(0, .335, -.078));
+      this.put(gun === true ? 'gun' : gun, grip, '#fff');
+    }
+  }
   draw(p, t) { // p: x y z h, look, sp speed, ph gait cycle 0..1, pose
     const L = p.look; this.trim = L.trim; this.far = !!this.eye && (p.x - this.eye.x) ** 2 + (p.y - this.eye.y) ** 2 + (p.z - this.eye.z) ** 2 > 110; const R = p.ride, id = p.id || 0, v = p.sp || 0, dn = p.down > 0, sit = p.pose === 'sit', B = p.pose === 'board', mix = B ? p.mix : 0, up = p.pose === 'up', air = p.air && !dn, phone = p.pose === 'phone', S = Math.sin, C = Math.cos, TAU = 6.2832, w = sit || air || p.glide || dn || mix > 0 ? 0 : smooth(v / .7), run = smooth((v - 2.6) / 2.6), br = S(t * 1.9 + id), sh = S(t * .55 + id * 3);
     // how each foot travels: planted and moving back at ground speed, then lifted and swung through
     const T = cycle(v), reach = lerp(.25, .3, run), duty = clamp(reach * 2 / Math.max(v * T, .01), .2, .64), ph = ((p.ph || 0) % 1 + 1) % 1, foot = f => { f = ((f % 1) + 1) % 1; if (f < duty) { const q = f / duty; return [lerp(reach, -reach, q), lerp(0, .055, smooth((q - .55) / .45)), lerp(-.22, 0, smooth(q / .2)) + .62 * smooth((q - .55) / .45)]; } const q = (f - duty) / (1 - duty), e = q * q * (3 - 2 * q); return [lerp(-reach, reach, e), .055 * (1 - q) + S(q * Math.PI) * lerp(.1, .24, run), lerp(.62, -.22, smooth(q * 1.15))]; };
-    const f1 = foot(ph), f2 = foot(ph + .5), beat = C(ph * TAU * 2 - .5), hop = run * .055 * Math.max(0, S((ph * 2 - duty * .5) * TAU + .4)), hip = .69 - w * lerp(.045, .085, run) + w * (beat * -.02 + hop) - (1 - w) * (.012 + br * .004);
+    const f1 = foot(ph), f2 = foot(ph + .5), beat = C(ph * TAU * 2 - .5), hop = run * .055 * Math.max(0, S((ph * 2 - duty * .5) * TAU + .4)), hip = .709 - w * lerp(.012, .026, run) + w * (beat * -.02 + hop) - (1 - w) * (.002 + br * .001);
     const sway = w * S(ph * TAU) * lerp(.045, .02, run) + (1 - w) * sh * .02, roll = w * S(ph * TAU) * .05 + (1 - w) * sh * -.03, tw = w * C(ph * TAU) * lerp(.16, .26, run), lean = w * lerp(.03, .2, run) + (p.lean || 0), bank = (p.bank || 0);
     const O = this.o.makeRotationY(p.h); if (p.k) O.scale(tmp.v.set(p.k, p.k, p.k)); O.setPosition(p.x, p.y, p.z); if (dn) { O.multiply(this.b.makeRotationX(-1.5)); O.elements[13] += .28; } else if (p.swim) { O.multiply(this.b.makeRotationX(1.32 * p.sw)); const q = .8 * p.sw; O.elements[12] -= S(p.h) * q; O.elements[14] -= C(p.h) * q; } else if (p.glide) O.multiply(this.b.makeRotationX(1)); else if (bank) O.multiply(this.b.makeRotationZ(-bank));
     const P = this.joint(this.p, O, sway, p.bust ? -.84 : B ? lerp(hip, R ? R.y : .39, mix) : R ? R.y : sit ? .39 : hip, R ? R.z * (B ? mix : 1) : 0, 0, sit ? 0 : -tw * .5, roll * .6);
-    if (!p.bust) { if (B && mix > 0) { const hy = lerp(hip, R ? R.y : .39, mix); for (const s of [-1, 1]) { const q = smooth(s < 0 ? mix * 1.7 : mix * 1.7 - .7), k = S(q * Math.PI), a = (p.crank || 0) + (s > 0 ? Math.PI : 0), fz = R ? R.crank ? R.crank[1] + C(a) * R.crank[2] : R.foot[0] : .42, fy = R ? R.crank ? R.crank[0] - S(a) * R.crank[2] : R.foot[1] : -.06; this.leg(s, 0, lerp(0, fz, q) + k * .06, lerp(-(hy - .1), fy, q) + k * (R ? s < 0 ? .5 : .1 : .16), lerp(0, -.2, q) + k * .3, .05 + k * (R && s < 0 ? .5 : .04), L.pants); } } else if (p.swim) { const a = t * (5 + 5 * p.sw); for (const s of [-1, 1]) this.leg(s, 0, S(a + s * 1.57) * lerp(.2, .16, p.sw), -.52 + C(a) * .03 * s, .7, .08, L.pants); } else if (R && R.crank) for (const s of [-1, 1]) { const a = (p.crank || 0) + (s > 0 ? Math.PI : 0); this.leg(s, 0, R.crank[1] + C(a) * R.crank[2], R.crank[0] - S(a) * R.crank[2], .05, .03, L.pants); } else if (R) for (const s of [-1, 1]) this.leg(s, 0, R.foot[0], R.foot[1], .05, .2, L.pants); else if (sit) for (const s of [-1, 1]) this.leg(s, 0, .42, -.06, -.3, .05, L.pants); else if (air || dn) { this.leg(-1, 0, p.glide ? -.2 : .22, -.42, .5, .06, L.pants); this.leg(1, 0, p.glide ? -.12 : -.16, p.glide ? -.55 : -.5, .7, .06, L.pants); } else { const a = hip - .1, idl = 1 - w; this.leg(-1, 0, f1[0] * w + idl * .03, -a + f1[1] * w, f1[2] * w, .02 + idl * .05, L.pants); this.leg(1, 0, f2[0] * w - idl * .03, -a + f2[1] * w, f2[2] * w, .02 + idl * .05, L.pants); } }
+    if (!p.bust) { this.put('hip', P, L.pants); if (B && mix > 0) { const hy = lerp(hip, R ? R.y : .39, mix); for (const s of [-1, 1]) { const q = smooth(s < 0 ? mix * 1.7 : mix * 1.7 - .7), k = S(q * Math.PI), a = (p.crank || 0) + (s > 0 ? Math.PI : 0), fz = R ? R.crank ? R.crank[1] + C(a) * R.crank[2] : R.foot[0] : .42, fy = R ? R.crank ? R.crank[0] - S(a) * R.crank[2] : R.foot[1] : -.06; this.leg(s, 0, lerp(0, fz, q) + k * .06, lerp(-(hy - .1), fy, q) + k * (R ? s < 0 ? .5 : .1 : .16), lerp(0, -.2, q) + k * .3, .05 + k * (R && s < 0 ? .5 : .04), L.pants); } } else if (p.swim) { const a = t * (5 + 5 * p.sw); for (const s of [-1, 1]) this.leg(s, 0, S(a + s * 1.57) * lerp(.2, .16, p.sw), -.52 + C(a) * .03 * s, .7, .08, L.pants); } else if (R && R.crank) for (const s of [-1, 1]) { const a = (p.crank || 0) + (s > 0 ? Math.PI : 0); this.leg(s, 0, R.crank[1] + C(a) * R.crank[2], R.crank[0] - S(a) * R.crank[2], .05, .03, L.pants); } else if (R) for (const s of [-1, 1]) this.leg(s, 0, R.foot[0], R.foot[1], .05, .2, L.pants); else if (sit) for (const s of [-1, 1]) this.leg(s, 0, .42, -.06, -.3, .05, L.pants); else if (air || dn) { this.leg(-1, 0, p.glide ? -.2 : .22, -.42, .5, .06, L.pants); this.leg(1, 0, p.glide ? -.12 : -.16, p.glide ? -.55 : -.5, .7, .06, L.pants); } else { const a = hip - .1; this.leg(-1, 0, f1[0] * w, -a + f1[1] * w, f1[2] * w, .02 * w, L.pants); this.leg(1, 0, f2[0] * w, -a + f2[1] * w, f2[2] * w, .02 * w, L.pants); } }
     const U = this.joint(this.u, P, 0, 0, 0, (R ? R.lean : 0) + lean + (dn ? .1 : 0), tw * 1.25, -roll * 1.3); if (!(p.nohead && R)) { this.put(L.top || 'torso', U, L.shirt); if (L.top) { this.put('scoop', U, YELLOW); if (L.print && !this.far0) this.put(L.print, U, '#fff'); } } if (L.vest && !(p.nohead && R)) this.put('vest', U, '#fff');
     // arms swing against the legs, elbows bend more the faster you go
-    const sw = w * C(ph * TAU) * lerp(.55, .95, run), eb = .16 + w * lerp(.22, 1.35, run), pun = p.punch > 0 ? p.punch / .35 : 0, st = p.st || 0; let lR = sw, rR = -sw, lE = eb + Math.max(0, -sw) * .35, rE = eb + Math.max(0, sw) * .35, lZ = .1 + w * .02, rZ = lZ;
+    const sw = w * C(ph * TAU) * lerp(.55, .95, run), eb = lerp(.52, lerp(.47, 1.51, run), w), pun = p.punch > 0 ? p.punch / .35 : 0, st = p.st || 0; let lR = sw, rR = -sw, lE = eb + Math.max(0, -sw) * .35, rE = eb + Math.max(0, sw) * .35, lZ = .18 - w * .04, rZ = lZ;
     lR += (1 - w) * br * .025; rR -= (1 - w) * br * .025; if (p.swim) { const a = t * 5.2; lR = lerp(-.9 + S(t * 3) * .3, -a, p.sw); rR = lerp(-.9 - S(t * 3) * .3, -a - Math.PI, p.sw); lE = lerp(.5, .3 + .5 * Math.max(0, C(a)), p.sw); rE = lerp(.5, .3 - .5 * Math.min(0, C(a)), p.sw); lZ = rZ = lerp(.75, .12, p.sw); } else if (up) { lR = rR = -2.75 + br * .06; lE = rE = .35; } else if (B) { const g = p.reach || 0, m = smooth(mix), r2 = R ? -1.02 + R.lean * .35 : -1.35; lR = lerp(lR, r2, m); rR = lerp(rR, r2, m); lE = lerp(lE, .3, m); rE = lerp(rE, .3, m); lR = lerp(lR, -1.25, g); lE = lerp(lE, .25 + S(g * Math.PI) * .5, g); if (mix > 0 && mix < 1) { rR -= S(mix * Math.PI) * .5; rZ += S(mix * Math.PI) * .5; } } else if (R) { lR = -1.02 + R.lean * .35 - st * .14; rR = -1.02 + R.lean * .35 + st * .14; lE = rE = .3 + R.lean * .3; lZ = rZ = .06; if (R.arm) { lR = -R.arm - st * .1; rR = -R.arm + st * .1; lE = rE = .22; lZ = rZ = -.12; } } else if (sit) { lR = -1.05 - st * .35; rR = -1.05 + st * .35; lE = rE = .55; lZ = rZ = -.18; if (p.wheel) { lR = -1.42 - st * .22; rR = -1.42 + st * .22; lE = rE = .16; lZ = rZ = -.5; } } else if (p.glide) { lR = rR = -.2; lE = rE = .05; lZ = rZ = 1.35; } else if (air) { lR = -1.3; rR = -.7; lE = rE = .7; lZ = rZ = .5; } if (p.hang) { rR = -3; rE = .05; } else if (p.aim) { rR = -1.5 + (p.pitch || 0) - lean; rE = .02; lR = rR + .12; lE = .45; lZ = -.42; } else if (pun) { const k = S(Math.min(1, (1 - pun) * 1.6) * Math.PI); rR = lerp(.5, -1.65, k); rE = lerp(1.6, .05, k); rZ = -.1; } else if (phone) { rR = -.75; rE = 1.75; rZ = -.12; } else if (p.gun && !air) { rR = rR * .3 - .25; rE = .9; }
     if (p.talk) { rR = -.7 + S(t * 3.1 + id) * .22; rE = 1.1 + S(t * 4.3) * .3; lR = -.2 + S(t * 2.3 + 1) * .15; lE = .7; }
     this.arm(1, lR, lE, lZ, L); this.arm(-1, rR, rE, rZ, L, p.gun && !sit ? p.gun : 0); if (p.glide) this.put('fins', U, '#fff');
