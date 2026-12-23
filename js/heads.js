@@ -1,4 +1,4 @@
-// Faces, hair and printed tees. Hair and heads are sculpted as one smooth surface, then prints are laid over the curve.
+// Moulded heads, printed expressions, fitted hair and graphic tees.
 import { Geo, K, rgb, clamp, lerp } from './core.js';
 const smin = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - h * h * k * .25; }, smax = (a, b, k) => -smin(-a, -b, k), sst = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 // Surface nets: turns a distance function into a mesh. tint(x,y,z) darkens creases or warms cheeks
@@ -13,34 +13,42 @@ export function sculpt(g, F, lo, hi, st, tint, col = '#fff', kind = 0) {
   const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; f ? g.i.push(a, b, c, a, c, d) : g.i.push(a, c, b, a, d, c); };
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const o = i + j * sy + k * sz, s = V[o] < 0; if (s !== V[o + 1] < 0) quad(id[o - sy - sz], id[o - sz], id[o], id[o - sy], s); if (s !== V[o + sy] < 0) quad(id[o - 1 - sz], id[o - 1], id[o], id[o - sz], s); if (s !== V[o + sz] < 0) quad(id[o - 1 - sy], id[o - sy], id[o], id[o - 1], s); }
   return g; }
-// ---------- the head: a soft egg with cheeks, a chin, ears and a button nose ----------
-const width = y => .287 - .05 * sst(.2, -.02, y) - .022 * sst(.34, .56, y) + .008 * Math.exp(-(((y - .19) / .07) ** 2));
-const skull = (x, y, z) => { const R = width(y), r = Math.hypot(x, z * 1.03 + .004), a = r - (R - .15), b = Math.abs(y - .272) - (.282 - .15); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - .15; };
+// Hair follows the same barrel as the plastic head, with a small clearance.
+const radius = .282;
+const skull = (x, y, z) => Math.max(Math.hypot(x, z) - radius, Math.abs(y - .263) - .26);
 const ball = (x, y, z, a, b, c, r) => { const q = Math.hypot((x) / a, (y) / b, (z) / c); return (q - 1) * Math.min(a, b, c); };
-const headF = (x, y, z) => { const ax = Math.abs(x); let d = skull(x, y, z); d = smin(d, ball(x, y - .212, z - .283, .03, .034, .036), .05); d = smin(d, smax(ball(ax - .287, y - .27, z + .015, .036, .078, .058), -ball(ax - .325, y - .275, z - .01, .024, .046, .034), .02), .03); return smin(d, Math.hypot(Math.hypot(x, z) - 0, 0) - .125 + Math.max(0, Math.abs(y + .03) - .06) * 1.2, .03); };
-const onHead = (x, y, lift) => { let z = .3; for (let i = 0; i < 7; i++) z -= clamp(skull(x, y, z), -.05, .05) * 1.05; const e = .004, a = skull(x + e, y, z) - skull(x - e, y, z), b = skull(x, y + e, z) - skull(x, y - e, z), c = skull(x, y, z + e) - skull(x, y, z - e), l = Math.hypot(a, b, c); return [x + a / l * lift, y + b / l * lift, z + c / l * lift, a / l, b / l, c / l]; };
+const onHead = (x, y, lift) => {
+  const nx = x / radius, nz = Math.sqrt(1 - nx * nx);
+  return [nx * (radius + lift), y, nz * (radius + lift), nx, 0, nz];
+};
 // A printed shape. pts is a closed outline, sheet says where the surface is
 function print(g, sheet, pts, col, lift, rings = 2, raw = K.raw) { const C = rgb(col), b = g.count, n = pts.length; let cx = 0, cy = 0; for (const p of pts) { cx += p[0] / n; cy += p[1] / n; } const put = (x, y) => { const q = sheet(x, y, lift); g.p.push(q[0], q[1], q[2]); g.n.push(q[3], q[4], q[5]); g.c.push(...C); g.k.push(raw); }; put(cx, cy); for (let r = 1; r <= rings; r++) for (const p of pts) put(lerp(cx, p[0], r / rings), lerp(cy, p[1], r / rings)); let A = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; A += p[0] * q[1] - q[0] * p[1]; } const T = (a, c, d) => A > 0 ? g.i.push(a, c, d) : g.i.push(a, d, c); for (let i = 0; i < n; i++) { const j = (i + 1) % n; T(b, b + 1 + i, b + 1 + j); for (let r = 0; r < rings - 1; r++) { const o = b + 1 + r * n; T(o + i, o + n + i, o + n + j); T(o + i, o + n + j, o + j); } } }
 // A printed line of changing thickness
 function ink(g, sheet, pts, w, col, lift, seg = 14) { const C = rgb(col), b = g.count, at = t => { const n = pts.length - 1, f = Math.min(t * n, n - 1e-6), i = f | 0, u = f - i, P = k => pts[clamp(k, 0, n)], [a, p, q, r] = [P(i - 1), P(i), P(i + 1), P(i + 2)]; return [0, 1].map(k => .5 * (2 * p[k] + (q[k] - a[k]) * u + (2 * a[k] - 5 * p[k] + 4 * q[k] - r[k]) * u * u + (3 * p[k] - a[k] - 3 * q[k] + r[k]) * u * u * u)); }; for (let i = 0; i <= seg; i++) { const t = i / seg, p = at(t), q = at(Math.min(1, t + .01)), o = at(Math.max(0, t - .01)), dx = q[0] - o[0], dy = q[1] - o[1], l = Math.hypot(dx, dy) || 1, h = (typeof w === 'function' ? w(t) : w) / 2; for (const s of [-1, 1]) { const v = sheet(p[0] - dy / l * h * s, p[1] + dx / l * h * s, lift); g.p.push(v[0], v[1], v[2]); g.n.push(v[3], v[4], v[5]); g.c.push(...C); g.k.push(K.raw); } if (i) { const c = b + i * 2; g.i.push(c - 2, c, c - 1, c - 1, c, c + 1); g.i.push(c - 2, c - 1, c, c - 1, c + 1, c); } } }
 const oval = (x, y, a, b, n = 20, top = 1, tilt = 0) => Array.from({ length: n }, (_, i) => { const t = i / n * 6.28319, c = Math.cos(t) * a, s = Math.sin(t) * b * (Math.sin(t) > 0 ? top : 1); return [x + c * Math.cos(tilt) - s * Math.sin(tilt), y + c * Math.sin(tilt) + s * Math.cos(tilt)]; });
 const DARK = '#15110f';
-function eyes(g, o) { const X = .102, Y = .302, n = o.lo ? 12 : 22, W = .0335, H = .043, lid = o.lid ?? .92; for (const s of [-1, 1]) { const x = s * X; print(g, onHead, oval(x, Y, W, H, n, lid), '#f6f1e8', .003); print(g, onHead, oval(x + .002, Y - .002, W * .84, H * .87, n, lid), o.iris, .0055); print(g, onHead, oval(x + .002, Y - .001, W * .62, H * .68, n, lid), DARK, .008); if (o.lo) continue; print(g, onHead, oval(x + .011, Y + .014, .0088, .0102, 12), '#ffffff', .0108, 1);
-    const a = t => [x + Math.cos(t) * W * 1.08, Y + Math.sin(t) * H * 1.06 * lid]; ink(g, onHead, [0, .2, .4, .6, .8, 1].map(t => a(lerp(s > 0 ? 2.9 : .24, s > 0 ? .12 : 3.02, t))), t => .005 + (o.lash ? .006 : .003) * t, DARK, .011, 12); if (o.lash) for (let i = 0; i < 2; i++) { const p = a(s > 0 ? .2 + i * .42 : 2.94 - i * .42), L = .026 - i * .006; ink(g, onHead, [p, [p[0] + s * L * .7, p[1] + L * .3], [p[0] + s * L, p[1] + L * .8]], q => .0065 * (1 - q * .8), DARK, .011, 5); } if (o.tired) ink(g, onHead, [[x - .028, Y - .058], [x, Y - .066], [x + .028, Y - .059]], q => .0045 * Math.sin(q * 3.1416) + .001, '#6b3a2a', .004, 8); } }
+function eyes(g, o) {
+  for (const s of [-1, 1]) {
+    const x = s * .104, y = .284;
+    print(g, onHead, oval(x, y, .035, .042, o.lo ? 12 : 24, o.lid ?? 1), DARK, .004);
+    print(g, onHead, oval(x - .009, y + .014, .009, .009, 10), '#fff', .007);
+    if (o.lash) ink(g, onHead, [[x, y + .03], [x + s * .03, y + .026], [x + s * .045, y + .04]], .009, DARK, .005);
+  }
+}
 const line = (p, w, c, z = .0045, s = 14) => g => ink(g, onHead, p, w, c, z, s), taper = (w, e = .25) => t => w * (e + (1 - e) * Math.sin(t * 3.1416));
 const FACES = {
   // easy smile
-  head: { iris: '#4a2a16', m: [line([[-.085, .122], [-.045, .101], [0, .095], [.045, .101], [.088, .126]], taper(.013), '#4a1c18', .005), line([[-.03, .071], [0, .067], [.03, .071]], taper(.006, 0), '#8a4a3a', .004, 6)] },
+  head: { m: [line([[-.085, .122], [-.045, .101], [0, .095], [.045, .101], [.088, .126]], taper(.013), '#4a1c18', .005), line([[-.03, .071], [0, .067], [.03, .071]], taper(.006, 0), '#8a4a3a', .004, 6)] },
   // big grin
-  headB: { iris: '#2a4a40', m: [g => { print(g, onHead, [[-.1, .142], [-.05, .134], [0, .132], [.05, .134], [.1, .142], [.085, .098], [.05, .068], [0, .057], [-.05, .068], [-.085, .098]], '#4a1218', .004); print(g, onHead, [[-.09, .137], [-.045, .13], [0, .128], [.045, .13], [.09, .137], [.078, .112], [.04, .104], [0, .102], [-.04, .104], [-.078, .112]], '#fdfcf8', .0065); print(g, onHead, oval(0, .074, .04, .014, 14), '#d9626a', .0065); }, line([[-.112, .152], [-.103, .142], [-.104, .13]], .006, '#4a1c18', .007, 5), line([[.112, .152], [.103, .142], [.104, .13]], .006, '#4a1c18', .007, 5)] },
+  headB: { m: [g => { print(g, onHead, [[-.1, .142], [-.05, .134], [0, .132], [.05, .134], [.1, .142], [.085, .098], [.05, .068], [0, .057], [-.05, .068], [-.085, .098]], '#4a1218', .004); print(g, onHead, [[-.09, .137], [-.045, .13], [0, .128], [.045, .13], [.09, .137], [.078, .112], [.04, .104], [0, .102], [-.04, .104], [-.078, .112]], '#fdfcf8', .0065); print(g, onHead, oval(0, .074, .04, .014, 14), '#d9626a', .0065); }, line([[-.112, .152], [-.103, .142], [-.104, .13]], .006, '#4a1c18', .007, 5), line([[.112, .152], [.103, .142], [.104, .13]], .006, '#4a1c18', .007, 5)] },
   // seen it all
-  headC: { iris: '#3a4a5a', lid: .6, tired: 1, stub: 1, m: [line([[-.07, .112], [-.02, .109], [.03, .111], [.075, .122]], taper(.013), '#3f1a16', .005)] },
+  headC: { lid: .6, m: [line([[-.07, .112], [-.02, .109], [.03, .111], [.075, .122]], taper(.013), '#3f1a16', .005)] },
   // lashes and full lips
-  headD: { iris: '#4a2812', lash: 1, lid: .88, m: [g => { print(g, onHead, [[-.062, .119], [-.034, .129], [-.012, .133], [0, .129], [.012, .133], [.034, .13], [.066, .123], [.034, .113], [0, .11], [-.034, .112]], '#8f3f38', .0045); print(g, onHead, [[-.056, .117], [-.03, .112], [0, .11], [.03, .112], [.06, .12], [.034, .1], [0, .093], [-.034, .099]], '#a9564c', .0045); print(g, onHead, oval(.004, .103, .013, .003, 10), '#d89a8c', .007, 1); }, line([[-.082, .126], [-.04, .113], [0, .11], [.04, .113], [.088, .131]], taper(.0085), '#2a1210', .008), g => print(g, onHead, oval(.108, .152, .0065, .0065, 8), '#3a1f18', .004, 1)] },
+  headD: { lash: 1, lid: .88, m: [g => { print(g, onHead, [[-.062, .119], [-.034, .129], [-.012, .133], [0, .129], [.012, .133], [.034, .13], [.066, .123], [.034, .113], [0, .11], [-.034, .112]], '#8f3f38', .0045); print(g, onHead, [[-.056, .117], [-.03, .112], [0, .11], [.03, .112], [.06, .12], [.034, .1], [0, .093], [-.034, .099]], '#a9564c', .0045); print(g, onHead, oval(.004, .103, .013, .003, 10), '#d89a8c', .007, 1); }, line([[-.082, .126], [-.04, .113], [0, .11], [.04, .113], [.088, .131]], taper(.0085), '#2a1210', .008), g => print(g, onHead, oval(.108, .152, .0065, .0065, 8), '#3a1f18', .004, 1)] },
   // freckles and a crooked smirk
-  headE: { iris: '#31563a', lash: 1, m: [line([[-.06, .107], [-.02, .101], [.035, .108], [.085, .137]], taper(.012), '#4a1c18', .005), line([[.092, .15], [.1, .138], [.098, .124]], .0055, '#6a2c22', .005, 5), g => { for (const [x, y] of [[.1, .222], [.13, .205], [.152, .226], [.118, .188], [.165, .2], [.082, .2]]) for (const s of [-1, 1]) print(g, onHead, oval(s * x + (s > 0 ? .004 : 0), y, .0055, .005, 7), '#8f4a2c', .003, 1); }] },
+  headE: { lash: 1, m: [line([[-.06, .107], [-.02, .101], [.035, .108], [.085, .137]], taper(.012), '#4a1c18', .005), line([[.092, .15], [.1, .138], [.098, .124]], .0055, '#6a2c22', .005, 5), g => { for (const [x, y] of [[.1, .222], [.13, .205], [.152, .226], [.118, .188], [.165, .2], [.082, .2]]) for (const s of [-1, 1]) print(g, onHead, oval(s * x + (s > 0 ? .004 : 0), y, .0055, .005, 7), '#8f4a2c', .003, 1); }] },
   // laugh lines
-  headF: { iris: '#4a5f7a', lid: .72, tired: 1, m: [line([[-.078, .118], [-.04, .1], [0, .095], [.04, .1], [.08, .12]], taper(.012), '#4a1c18', .005), ...[-1, 1].flatMap(s => [line([[s * .066, .2], [s * .1, .165], [s * .108, .125]], taper(.0065, 0), '#7a4030', .004, 8), line([[s * .172, .322], [s * .192, .334]], taper(.005, .3), '#7a4030', .004, 4), line([[s * .173, .304], [s * .195, .303]], taper(.005, .3), '#7a4030', .004, 4)]), line([[-.09, .452], [0, .46], [.09, .452]], taper(.0055, 0), '#7a4030', .004, 10)] } };
+  headF: { lid: .72, m: [line([[-.078, .118], [-.04, .1], [0, .095], [.04, .1], [.08, .12]], taper(.012), '#4a1c18', .005), ...[-1, 1].flatMap(s => [line([[s * .066, .2], [s * .1, .165], [s * .108, .125]], taper(.0065, 0), '#7a4030', .004, 8), line([[s * .172, .322], [s * .192, .334]], taper(.005, .3), '#7a4030', .004, 4), line([[s * .173, .304], [s * .195, .303]], taper(.005, .3), '#7a4030', .004, 4)]), line([[-.09, .452], [0, .46], [.09, .452]], taper(.0055, 0), '#7a4030', .004, 10)] } };
 const BROWS = { head: [0, .012, 0], headB: [.008, .014, 0], headC: [-.012, -.004, .02], headD: [.006, .02, 0], headE: [.002, .012, .016], headF: [.004, .008, 0] };
 export const FACE_IDS = Object.keys(FACES);
 // ---------- hair ----------
@@ -67,7 +75,7 @@ const HAIR = {
   // bun: combed up with a twist on top
   bun: () => { const L = []; for (let i = 0; i < 3; i++) { const a = i * 2.094; L.push(lock([Math.cos(a) * .1, .58, Math.sin(a) * .1 - .07], [Math.cos(a + 1.1) * .19, .67, Math.sin(a + 1.1) * .19 - .07], [Math.cos(a + 2.3) * .05, .735, Math.sin(a + 2.3) * .05 - .07], .06, .042, 6)); } L.push(lock([-.12, .5, .2], [-.25, .47, .22], [-.27, .22, .14], .02, .008)); return { lo: [-.36, .05, -.38], hi: [.36, .82, .36], f: (x, y, z, o) => { let d = skull(x, y, z) - .03 + groove(Math.atan2(x, z + .07), 14, .008); d = smax(d, .15 - y + z * .25, .03); d = smax(d, -hole(x, y, z, .465, .236), .02); d = smin(d, ball(x, y - .65, z + .07, .1, .08, .1), .03); return locks(L, x, y, z, .018, d, o); } }; },
   // fade: tight at the sides, flat and sharp on top
-  fade: () => ({ lo: [-.34, .1, -.34], hi: [.34, .7, .34], f: (x, y, z) => { let d = skull(x, y, z) - .012 - .052 * sst(.36, .47, y) + .0045 * Math.sin(x * 105) * Math.sin(y * 105) * Math.sin(z * 105); d = smax(d, .2 - y + .1 * sst(-.1, .15, z), .02); d = smax(d, y - .592, .03); return smax(d, -hole(x, y, z, .455, .225), .012); } }),
+  fade: () => ({ lo: [-.38, .1, -.38], hi: [.38, .7, .38], f: (x, y, z) => { let d = skull(x, y, z) - .012 - .052 * sst(.36, .47, y) + .0045 * Math.sin(x * 105) * Math.sin(y * 105) * Math.sin(z * 105); d = smax(d, .2 - y + .1 * sst(-.1, .15, z), .02); d = smax(d, y - .592, .03); return smax(d, -hole(x, y, z, .455, .225), .012); } }),
   // beard: full, combed down
   beard: () => { const L = []; for (let i = 0; i < 9; i++) { const a = lerp(-1.12, 1.12, i / 8), c = Math.cos(a); L.push(lock(ring(a, .13, .272), ring(a, .03, .315), [Math.sin(a) * .2, -.075 - c * .035, Math.cos(a) * .3], .045, .016, 4)); } for (const s of [-1, 1]) L.push(lock([s * .008, .176, .3], [s * .07, .184, .3], [s * .125, .118, .272], .021, .009, 4)); return { lo: [-.36, -.18, -.1], hi: [.36, .34, .4], f: (x, y, z, o) => { let d = skull(x, y, z) - .02; d = smax(d, y - .1 - .22 * sst(.17, .27, Math.abs(x)), .025); d = smax(d, .02 - z, .02); d = locks(L, x, y, z, .022, d, o); return smax(d, -Math.max(Math.abs(x) - .075, Math.abs(y - .11) - .024, .1 - z), .014); } }; },
   // hairC: a cap with a bent brim
@@ -93,8 +101,18 @@ export const PRINT_IDS = Object.keys(PRINTS);
 // ---------- build them all, each at two levels of detail ----------
 export function heads(o) { const G = () => new Geo(), both = (k, make) => { o[k] = make(false); o[k + '~'] = make(true); };
   const crease = o => { const d = o[1] - o[0]; return lerp(.5, 1.04, sst(-.002, .03, d)); };
-  for (const lo of [false, true]) { const base = sculpt(G(), headF, [-.37, -.11, -.34], [.37, .58, .38], lo ? .058 : .03, (x, y, z) => { const b = Math.exp(-(((Math.abs(x) - .165) / .06) ** 2) - (((y - .185) / .05) ** 2)) * (z > .05 ? 1 : 0), n = Math.exp(-((x / .05) ** 2) - (((y - .222) / .05) ** 2)) * (z > .28 ? .7 : 0), q = Math.max(b * .8, n), e = Math.abs(x) > .29 ? .5 : 0, w = Math.max(q, e), dk = y < 0 ? .86 : 1; return [dk, dk * (1 - .17 * w), dk * (1 - .19 * w)]; });
-    for (const k in FACES) { const f = FACES[k], g = G(); g.p = base.p.slice(); g.n = base.n.slice(); g.c = base.c.slice(); g.k = base.k.slice(); g.i = base.i.slice(); if (f.stub) for (let i = 0; i < g.count; i++) { const x = g.p[i * 3], y = g.p[i * 3 + 1], z = g.p[i * 3 + 2], q = sst(.17 + .12 * sst(.16, .26, Math.abs(x)), .1 + .1 * sst(.16, .26, Math.abs(x)), y) * sst(-.02, .08, z) * (y > 0 ? 1 : 0) * .3; for (let c = 0; c < 3; c++) g.c[i * 3 + c] *= 1 - q * [1, .92, .82][c]; } eyes(g, { ...f, lo }); for (const m of f.m) m(g); o[k + (lo ? '~' : '')] = g; } }
+  o.headStud = G().cyl(0, .519, 0, .131, .083, 24, '#fff');
+  for (const lo of [false, true]) {
+    const n = lo ? 20 : 48;
+    for (const [k, f] of Object.entries(FACES)) {
+      const g = G();
+      g.cyl(0, -.094, 0, .154, .12, n, '#fff');
+      g.cyl(0, 0, 0, radius, .526, n, '#fff', 0, 'y', radius, .035);
+      eyes(g, { ...f, lo });
+      for (const draw of f.m) draw(g);
+      o[k + (lo ? '~' : '')] = g;
+    }
+  }
   for (const k in FACES) { const g = o['brow' + k] = G(), [a, b, slant] = BROWS[k]; for (const s of [-1, 1]) { const u = s > 0 ? b : a; ink(g, onHead, [[s * .058, .376 + u - slant], [s * .096, .389 + u], [s * .13, .386 + u], [s * .158, .37 + u]], t => .0165 * (1 - t * .7) + .002, '#ffffff', .007, 10); } for (let i = 0; i < g.k.length; i++) g.k[i] = 0; }
   const out = [9, 9]; for (const k in HAIR) { const h = HAIR[k](), plain = ['fade', 'hairC', 'beanie'].includes(k); both(k, lo => sculpt(G(), h.f, h.lo, h.hi, lo ? .056 : k === 'beanie' ? .021 : .028, plain ? (k === 'beanie' ? (x, y, z) => .84 + .2 * Math.cos(Math.atan2(x, z) * 26) * (y < .6 ? 1 : 0) : null) : (x, y, z) => { h.f(x, y, z, out); return crease(out) * lerp(.9, 1.04, sst(.1, .6, y)); })); }
   both('santa', lo => { const g = sculpt(G(), santaRed, [-.36, .36, -.38], [.5, .92, .36], lo ? .056 : .03), E = SL.P[SL.P.length - 1]; sculpt(g, (x, y, z) => smax(skull(x, .36, z) - .07, Math.abs(y - .455) - .055, .05) - fluff(x, y, z), [-.42, .34, -.42], [.42, .56, .42], lo ? .056 : .026, null, '#f6f8fa', K.raw); return sculpt(g, (x, y, z) => Math.hypot(x - E[0], y - E[1] + .02, z - E[2]) - .082 - fluff(x, y, z), [E[0] - .12, E[1] - .14, E[2] - .12], [E[0] + .12, E[1] + .1, E[2] + .12], lo ? .056 : .026, null, '#f6f8fa', K.raw); });
