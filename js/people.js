@@ -41,7 +41,7 @@ function parts() { const o = {}; let g; heads(o);
   g = o.sunhat = G(); g.cyl(0, .5, 0, .52, .06, 20, '#fff'); g.cyl(0, .54, 0, .3, .2, 16, '#fff', 0, 'y', .25, .04); g.cyl(0, .55, 0, .31, .06, 16, '#c9302a', K.raw);
   g = o.shades = G(); for (const s of [-1, 1]) { g.box(s * .135, .31, .285, .21, .15, .04, '#101418', K.glass, .02); g.box(s * .285, .34, .1, .03, .04, .36, '#17181a', K.raw, .01); } g.box(0, .35, .285, .1, .04, .03, '#17181a', K.raw, .01);
   g = o.goggles = G(); for (const s of [-1, 1]) { g.cyl(s * .14, .56, .26, .12, .09, 14, '#c98a3a', K.chrome, 'z'); g.cyl(s * .14, .56, .33, .09, .03, 14, '#1b2a33', K.glass, 'z'); } g.box(0, .53, -.01, .65, .08, .6, '#3b2a20', K.raw, .02);
-  for (let i = 0; i < o.goggles.p.length; i += 3) { o.goggles.p[i] *= 1.2; o.goggles.p[i + 1] += .035; o.goggles.p[i + 2] = o.goggles.p[i + 2] * 1.2 + .01; }
+  for (let i = 0; i < o.goggles.p.length; i += 3) { o.goggles.p[i] *= 1.1; o.goggles.p[i + 1] -= .05; o.goggles.p[i + 2] = o.goggles.p[i + 2] * 1.1 + .012; }
   g = o.phones = G(); for (const s of [-1, 1]) g.cyl(s > 0 ? .28 : -.4, .3, 0, .15, .12, 14, '#fff', 0, 'x'); g.box(0, .66, 0, .72, .06, .12, '#26282b', K.raw, .02); for (const s of [-1, 1]) g.box(s * .35, .52, 0, .05, .3, .11, '#26282b', K.raw, .02);
   g = o.apron = G(); g.box(0, .3, .2, .52, .62, .05, '#fff', 0, .02); g.box(0, .12, .235, .3, .16, .03, '#fff', 0, .01);
   g = o.hivis = G(); g.box(0, .46, 0, .78, .46, .45, '#fff', 0, .03); for (const y of [.36, .56]) g.box(0, y, 0, .79, .06, .46, '#e8e6df', K.raw, .01);
