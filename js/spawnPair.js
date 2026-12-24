@@ -5,19 +5,16 @@ import originals from './vehicles/silhouettes.js';
 import additions from './vehicles/extras.js';
 const previews={...originals,...additions};
 
-// [asset, display name, handling, paint, length, width, seat height, seat scale, x, z]
-// Keep the two original bays and leave the central aisle and east ramp clear.
+// Final fields are a garage offset pair or a target city location [x,z].
 const lineup = [
   ['chiron','Bugatti Chiron','sports','#119edc',5.6,2.55,.47,.52,-4,5.6],
-  ['defender','Land Rover Defender','badger','#95994e',5.3,2.55,1.05,.69,4,5.6],
-  ['aston','Aston Martin Valkyrie','arclite','#009885',5.55,2.48,.42,.53,-12,17.2],
-  ['bmw','BMW M4 GT3 EVO','muscle','#ebeff2',5.65,2.5,.56,.61,-7,17.2],
-  ['ferrari','Ferrari FXX K','ferrin','#dd210e',5.65,2.58,.49,.55,-2,17.2],
-  ['lamborghini','Lamborghini Revuelto','sports','#b9da30',5.65,2.46,.39,.5,3,17.2],
-  ['mclaren','McLaren Senna GTR','sports','#1469ae',5.65,2.43,.48,.57,8,17.2],
-  ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,13,17.2],
-  ['corvette','Chevrolet Corvette Stingray','sports','#f8b80c',5.35,2.82,.46,.53,-11.5,6.5],
-  ['bulldozer','Mini Bulldozer','badger','#f8b820',4.25,2.91,1.18,.63,15.5,6.5]
+  ['aston','Aston Martin Valkyrie','arclite','#009885',5.55,2.48,.42,.53,[96,-32]],
+  ['bmw','BMW M4 GT3 EVO','muscle','#ebeff2',5.65,2.5,.56,.61,[-160,-96]],
+  ['ferrari','Ferrari FXX K','ferrin','#dd210e',5.65,2.58,.49,.55,4,5.6],
+  ['lamborghini','Lamborghini Revuelto','sports','#b9da30',5.65,2.46,.39,.5,[224,32]],
+  ['mclaren','McLaren Senna GTR','sports','#1469ae',5.65,2.43,.48,.57,[-96,160]],
+  ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,[-286,160]],
+  ['bulldozer','Mini Bulldozer','badger','#f8b820',4.25,2.91,1.18,.63,[-227,-227]],
 ];
 const legacy = {
   chiron:[[.18676,.07217,-.31839],[-.18676,.07217,-.31839],[-.1881,.07589,.26183],[.1881,.07589,.26184]],
@@ -174,16 +171,55 @@ export function rollWheels(c) {
   for(const wheel of c.axles) wheel.rotation.set(c.spin*.39/wheel.position.y,c.assetId!=='bulldozer' && wheel.position.z>0?c.st*.42:0,0,'YXZ');
 }
 
+function addModel(game,row,spot,ai=null) {
+  const [id,name,kind,col,length,width,y,k]=row;
+  const design=DESIGN[kind](col);
+  if(id==='bulldozer') design.mods={...design.mods,mass:1.8,top:.38,acc:.72,grip:1.35};
+  const car=game.addCar(kind,spot.x,spot.z,spot.h,{
+    design,col,y:spot.y,ai,set:{keep:!ai,starter:name,assetId:id,trafficModel:!!ai}
+  });
+  car.L=length;car.W=width;
+  car.sit={x:id==='haas'||id==='bulldozer'?0:.43,y,z:id==='bulldozer'?-.8:id==='chiron'?-.22:0,k};
+  car.modelReady=fit(car,id).catch(error=>console.warn(name,error));
+  return car;
+}
+
+// Replace ordinary lane traffic, respecting its existing population limit.
+export function trafficModel(game,x,z,h,ai) {
+  const active=game.cars.filter(c=>c.trafficModel && !c.dead);
+  if(active.length>=3 || (active.length && Math.random()>.28))return;
+  const available=lineup.filter(([id])=>!active.some(c=>c.assetId===id) &&
+    !game.cars.some(c=>c.assetId===id && Math.hypot(c.x-x,c.z-z)<65));
+  if(!available.length)return;
+  const row=available[Math.floor(Math.random()*available.length)];
+  if(row[0]==='bulldozer')ai.v=6;
+  return addModel(game,row,{x,z,h},ai);
+}
+
 export function spawnPair(game,garage) {
-  const ready=[];
-  for(const [id,name,kind,col,length,width,y,k,dx,dz] of lineup){
-    const design=DESIGN[kind](col);
-    if(id==='bulldozer') design.mods={...design.mods,mass:1.8,top:.38,acc:.72,grip:1.35};
-    const car=game.addCar(kind,garage.x+dx,garage.z+dz,dz>10?Math.PI:0,
-      {design,col,y:PH+.06,set:{keep:true,starter:name}});
-    car.L=length;car.W=width;
-    car.sit={x:id==='haas'||id==='bulldozer'?0:.43,y,z:id==='bulldozer'?-.8:id==='chiron'?-.22:0,k};
-    ready.push(fit(car,id).catch(error=>console.warn(name,error)));
+  const ready=[],reserved=[];
+  const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+  const bays=game.city.parking.filter(p=>!p.cop && !p.kind && !p.show && !p.lux &&
+    !p.car && distance(p,garage)>55 && p.y===PH+.06);
+  for(const row of lineup){
+    const [,,,,,,,,dx,dz]=row;
+    let spot;
+    if(dz!==undefined)spot={x:garage.x+dx,z:garage.z+dz,h:0,y:PH+.06};
+    else {
+      // Prefer a different lot for each model, then a separate bay in a shared lot.
+      const target={x:dx[0],z:dx[1]};
+      bays.sort((a,b)=>distance(a,target)-distance(b,target));
+      for(const clearance of [55,24,8]){
+        spot=bays.find(p=>reserved.every(q=>distance(p,q)>clearance));
+        if(spot)break;
+      }
+      if(!spot)continue;
+    }
+    reserved.push(spot);
+    ready.push(addModel(game,row,spot).modelReady);
   }
+  // Keep regular parked cars out of the garage forecourt and reserved bays.
+  game.city.parking=game.city.parking.filter(p=>distance(p,garage)>26 &&
+    reserved.every(q=>distance(p,q)>4));
   game.gridReady=Promise.all(ready);
 }
