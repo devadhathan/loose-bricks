@@ -152,12 +152,25 @@ function glasswater(city){
    city.parking.push({x:X+30,z:Z,h:0,y:city.height(X+30,Z),want:true});
    done(city,g,X,Z,72);
  }
+ // Relay equipment, built on the actual shoulders rather than the carriageway.
+ for(const [x,z] of [[-331,-916],[-660,-987],[-870,-989],[-1106,-977],[-1137,-1187],[-777,-763]]){
+   const y=city.height(x,z),g=new Geo();
+   g.box(x,y+.88,z,1.6,1.76,1.15,'#14636d',K.wall);
+   g.box(x,y+1.84,z,1.8,.16,1.35,ivory,K.studs);
+   for(let j=0;j<4;j++)g.box(x-.43+j*.29,y+1.28,z+.6,.18,.19,.1,j===0?'#ffc633':'#83ffcc',K.neon);
+   g.cyl(x,y+4,z,.1,5,8,dark);
+   for(let j=0;j<3;j++)g.box(x,y+5+j*.56,z,2.8-j*.55,.1,.12,ivory);
+   g.cyl(x,y+6.6,z,.18,.28,8,'#ff4b30',K.neon);
+   city.solid(x-.8,z-.58,x+.8,z+.58,y+1.96);
+   done(city,g,x,z,10);
+ }
  pin('Prism Beach','Ocean drive and beachfront hotels',-320,-920);
  pin('Glasswater Plaza','Downtown skyline',-480,-1080);
  pin('Sunburst Helipad','Fly a Wasp over the coast',-440,-951);
  pin('Heron Sound','Wetlands and lagoon crossing',-870,-1000);
  pin('Lantern Pass','Mountain switchbacks',-1010,-1190);
  pin('West Ferry Road','Waterfront drive',-1260,-800);
+ pin('Gridline Paddock','Haas VF-24 F1 starting bay',-333,-849);
  pin('South Causeway','Return to Port Clutch',-320,-780);
  const sites=[
  ['Saltworks','Container depot',-660,-1000,0],
