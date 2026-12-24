@@ -15,7 +15,7 @@ export const S = 0.4, BH = 0.48, PH = 0.16;
 // Surface kinds understood by the shader
 export const K = { plastic: 0, wall: 1, studs: 2, road: 3, window: 4, chrome: 5, head: 6, tail: 7, rubber: 8, neon: 9,
   sirR: 10, sirB: 11, nsR: 12, nsA: 13, nsG: 14, ewR: 15, ewA: 16, ewG: 17, water: 18, raw: 19, glass: 20, sand: 21, tile: 22, glow: 23, far: 24 };
-export const U = { uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunL: { value: new THREE.Color() }, uCloud: { value: 0 }, uTime: { value: 0 }, uNight: { value: 0 }, uHeat: { value: 0 }, uSig: { value: 14 }, uSig2: { value: 15 }, uSnow: { value: .7 }, tRef: { value: null }, uRefM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uWet: { value: 1 }, uDeep: { value: new THREE.Color('#0d4a68') } };
+export const U = { uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunL: { value: new THREE.Color() }, uCloud: { value: 0 }, uTime: { value: 0 }, uNight: { value: 0 }, uHeat: { value: 0 }, uSig: { value: 14 }, uSig2: { value: 15 }, uSnow: { value: .7 }, tRef: { value: null }, uRefM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uWet: { value: .44 }, uRain: { value: 0 }, uDeep: { value: new THREE.Color('#0d4a68') } };
 export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -139,7 +139,7 @@ mat.onBeforeCompile = sh => {
     #endif
     vWP = (modelMatrix * q).xyz; vWN = mat3(modelMatrix) * nn; vK = aK; vLP = position; vRaw = color; }`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-    flat varying float vK; varying vec3 vWP, vWN, vLP, vRaw; uniform float uTime, uNight, uHeat, uSig, uSig2, uSnow, uRef, uWet; uniform sampler2D tRef; uniform mat4 uRefM; uniform vec3 uDeep, uSunD, uSunL; uniform float uCloud; float gWet = 0.; vec3 gN = vec3(0., 1., 0.);
+    flat varying float vK; varying vec3 vWP, vWN, vLP, vRaw; uniform float uTime, uNight, uHeat, uSig, uSig2, uSnow, uRef, uWet, uRain; uniform sampler2D tRef; uniform mat4 uRefM; uniform vec3 uDeep, uSunD, uSunL; uniform float uCloud; float gWet = 0.; vec3 gN = vec3(0., 1., 0.);
     float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
   .replace('#include <normal_fragment_maps>', `
@@ -177,7 +177,16 @@ mat.onBeforeCompile = sh => {
       float L = k == 3 ? 3.2 : 1.6; vec2 g = vWP.xz / L, f = fract(g), e = min(f, 1. - f) * L; float px = fwidth(vWP.x) + fwidth(vWP.z), fade = clamp(1.3 - px / .2, 0., 1.);
       vec2 s = vec2(f.x < .5 ? -1. : 1., f.y < .5 ? -1. : 1.) * smoothstep(vec2(.03 + px * .5), vec2(0.), e) * fade; float r1 = h21(floor(g)), r2 = h21(floor(g) + 7.);
       if (wn.y > .5) { wn = normalize(wn + vec3(s.x * .6 + (r1 - .5) * .014, 0., s.y * .6 + (r2 - .5) * .014)); dc *= mix(1., .5, smoothstep(.01 + px * .6, 0., min(e.x, e.y)) * fade); }
-      if (wn.y > .5 && vWP.y < 1.2) { float w = vn(vWP.xz * .13 + 7.) * .62 + vn(vWP.xz * .55) * .38; gWet = smoothstep(.3, .62, w) * uWet * (k == 3 ? 1. : .62); }
+      if (wn.y > .5 && (vWP.y < 1.2 || k == 3)) { float w = vn(vWP.xz * .13 + 7.) * .62 + vn(vWP.xz * .55) * .38; gWet = mix(smoothstep(.3, .62, w), 1., uRain * .65) * uWet * (k == 3 ? 1. : .62);
+        if(uRain>.02 && distance(cameraPosition,vWP)<24.) {
+          vec2 tile=vWP.xz*1.6;
+          float seed=h21(floor(tile)), age=fract(uTime*1.7+seed*23.);
+          vec2 delta=fract(tile)-.25-.5*vec2(seed,fract(seed*73.));
+          float ring=1.-smoothstep(.008,.035,abs(length(delta)-age*.24));
+          float splash=ring*(1.-age)*uRain*step(.56,seed);
+          wn=normalize(wn+vec3(delta.x,0.,delta.y)*splash*1.4);
+          dc+=vec3(.14,.17,.2)*splash;
+        } }
       dc *= .92 + .16 * r1; roughnessFactor = (k == 3 ? .5 : .36) + vn(vWP.xz * 1.3) * .2 + vn(vWP.xz * .21) * .1;
     } else if (k == 4) {
       // a room behind every pane: walls, floor, ceiling lamp, shelves or a sofa, found by following the eye's ray inside
@@ -265,7 +274,7 @@ export class World {
     const c = s.shadow.camera; c.left = c.bottom = -62; c.right = c.top = 62; c.near = 1; c.far = 330; this.scene.add(s, s.target); s.layers.enable(1); dome.layers.enable(1);
     this.lamps = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 26, 1.7); this.scene.add(l); return l; });
     this.lamps.forEach(l => l.layers.enable(1)); this.beam = new THREE.SpotLight(0xfff1d6, 0, 60, .5, .6, 1.3); this.scene.add(this.beam, this.beam.target);
-    this.makeMoon(); this.makeSnow(); this.warm = true; this.hour = 14.8; this.envT = 0; this.quality = -1; this.setTime(this.hour, true); this.setQuality(matchMedia('(pointer: coarse)').matches ? 1 : 2);
+    this.makeMoon(); this.makeSnow(); this.makeRain(); this.warm = true; this.hour = 14.8; this.envT = 0; this.quality = -1; this.setTime(this.hour, true); this.setQuality(matchMedia('(pointer: coarse)').matches ? 1 : 2);
   }
   setTime(h, force) {
     this.hour = (h + 24) % 24; const a = (Math.round(this.hour * 16) / 16 - 6) / 12 * Math.PI, el = Math.sin(a), day = clamp(el * 3.2 + .15, 0, 1), night = clamp(.25 - el * 2.6, 0, 1), dusk = clamp(1.18 - Math.abs(el - .1) * 1.75, 0, 1);
@@ -273,18 +282,72 @@ export class World {
     this.isNight = el < .02; if (this.isNight) sun.set(-.52, .62, .5).normalize(); this.sunDir = sun; skyU.uSun.value.copy(sun);
     const mix3 = (n, d, k) => new THREE.Color(n).lerp(new THREE.Color(d), day).lerp(new THREE.Color(k), dusk * Math.min(1, day * 1.4) * .92);
     skyU.uTop.value.copy(mix3('#10204f', '#1f74d6', '#2f6fc6')); skyU.uHor.value.copy(mix3('#3b4b86', '#a9d3ee', '#ffb3a0'));
+    const rain=this.rain;
+    skyU.uTop.value.lerp(new THREE.Color(this.isNight?'#10162b':'#536985'),rain*.95);
+    skyU.uHor.value.lerp(new THREE.Color(this.isNight?'#30394f':'#a3b5c5'),rain*.94);
+    this.scene.fog.density=.00165+rain*.0045;
     const sc = this.isNight ? new THREE.Color('#8fb0ff') : new THREE.Color('#ffefd2').lerp(new THREE.Color('#ffa662'), dusk * .8);
-    skyU.uSunC.value.copy(sc).multiplyScalar(this.isNight ? .25 : 1.4); skyU.uGr.value.copy(skyU.uHor.value).multiply(new THREE.Color(.5, .46, .4));
-    this.sun.color.copy(sc); this.sun.intensity = this.isNight ? 1.5 * clamp(night * 1.4, 0, 1) : 5. * clamp(el * 7, 0, 1); U.uNight.value = night; { const on = night > .02; if (this.lampsOn !== on) { this.lampsOn = on; this.lamps.forEach(l => l.visible = on); this.beam.visible = on; } }
-    this.scene.fog.color.copy(skyU.uHor.value).lerp(skyU.uTop.value, .3); this.scene.environmentIntensity = lerp(.98, 1.95, night); this.air = lerp(lerp(.26, 1, dusk), .7, night); U.uSunD.value.copy(sun); U.uSunL.value.copy(sc).multiplyScalar(this.sun.intensity * .5); U.uCloud.value = .42 * day * (1 - night) * (1 - dusk * .6); U.uDeep.value.set('#0a5a7a').lerp(new THREE.Color('#1b3a66'), dusk).lerp(new THREE.Color('#0a1d3f'), night); if (this.lens) { const L = this.lens.uniforms; L.dusk.value = dusk * day; L.night.value = night; }
+    skyU.uSunC.value.copy(sc).multiplyScalar((this.isNight ? .25 : 1.4)*(1-rain*.92)); skyU.uGr.value.copy(skyU.uHor.value).multiply(new THREE.Color(.5, .46, .4));
+    this.sun.color.copy(sc); this.sun.intensity = this.isNight ? 1.5 * clamp(night * 1.4, 0, 1) : 5. * clamp(el * 7, 0, 1); this.sun.intensity *= 1-.74*rain; U.uNight.value = night; { const on = night > .02; if (this.lampsOn !== on) { this.lampsOn = on; this.lamps.forEach(l => l.visible = on); this.beam.visible = on; } }
+    this.scene.fog.color.copy(skyU.uHor.value).lerp(skyU.uTop.value, .3); this.scene.environmentIntensity = lerp(.98, 1.95, night); this.air = lerp(lerp(.26, 1, dusk), .7, night); U.uSunD.value.copy(sun); U.uSunL.value.copy(sc).multiplyScalar(this.sun.intensity * .5); U.uCloud.value = .42 * day * (1 - night) * (1 - dusk * .6); U.uDeep.value.set('#0a5a7a').lerp(new THREE.Color('#1b3a66'), dusk).lerp(new THREE.Color('#0a1d3f'), night); if (this.lens) { const L = this.lens.uniforms; L.dusk.value = dusk * day * (1-rain); L.night.value = night; }
     if (force) { const old = this.envRT; this.envRT = this.pm.fromScene(this.envScene, .02); this.scene.environment = this.envRT.texture; if (this.onEnv) this.onEnv(this.envRT.texture); if (old) old.dispose(); }
   }
   makeMoon() { // a full moon built out of plates, studs towards us
     const g = new Geo(), R = 13, cr = [[-4, 5, 3.4], [5, 2, 2.6], [-1, -5, 3.8], [6, -6, 2.2], [-8, -2, 2], [2, 9, 2]]; for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const r = Math.hypot(i, j); if (r > R + .2) continue; const z = Math.round(Math.sqrt(Math.max(0, R * R - r * r)) * .8); let d = 0; for (const [a, b, q] of cr) { const e = Math.hypot(i - a, j - b); if (e < q) d = Math.max(d, 1 - e / q * .5); } const n = ((i * 73 + j * 151) % 7 + 7) % 7 / 7, li = clamp(.66 + (z / R) * .42 - d * .3 + n * .06 + (i + j) * .008, .3, 1.15), c = [li * .97, li * .95, li * .86]; g.box(i, j, z - d * .8, .98, .98, 2, c, 0, .07); const c2 = c.map(v => Math.min(1.2, v * 1.13)); g.cyl(i, j, z - d * .8 + 1, .3, .26, 12, c2, 0, 'z'); g.cyl(i + .05, j - .06, z - d * .8 + .995, .36, .012, 12, c.map(v => v * .72), 0, 'z'); }
     const geo = g.build(); this.moon = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true })); this.moon.scale.setScalar(7.6); this.moon.frustumCulled = false; this.moon.userData.noAO = true; this.moon.renderOrder = -5; this.scene.add(this.moon); this.moon.layers.enable(1); const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), q = x.createRadialGradient(64, 64, 10, 64, 64, 64); q.addColorStop(0, 'rgba(255,240,205,.75)'); q.addColorStop(.42, 'rgba(200,215,255,.28)'); q.addColorStop(1, 'rgba(160,190,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); this.halo.scale.setScalar(500); this.halo.userData.noAO = true; this.halo.renderOrder = -6; this.scene.add(this.halo); this.halo.layers.enable(1); }
+  makeRain() {
+    this.weatherMode='auto';
+    this.rain=0; this.shower=false; this.showerTime=45;
+    // Paired vertices share one seed. Both ends wrap together at the camera boundary.
+    const count=5200, coords=new Float32Array(count*6);
+    const random=seeded(7821);
+    for(let i=0;i<count;i++){
+      const x=random()*36,y=random()*22,z=random()*36;
+      coords.set([x,y,z,x,y,z],6*i);
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(coords,3));
+    const material=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      uniforms:{clock:U.uTime,strength:U.uRain,night:U.uNight},
+      vertexShader:`
+        uniform float clock, strength, night;
+        varying float opacity;
+        void main(){
+          float tip=mod(float(gl_VertexID),2.);
+          float s=fract(position.x*.73+position.z*.57);
+          vec3 box=vec3(36.,22.,36.);
+          vec3 velocity=vec3(2.6+sin(clock*.65)*1.3,-16.-s*9.,1.2);
+          vec3 drop=mod(position+velocity*clock-cameraPosition,box)-box*.5;
+          vec4 v=viewMatrix*vec4(cameraPosition+drop-velocity*(tip-.5)*.022,1.);
+          gl_Position=projectionMatrix*v;
+          opacity=strength*(.19+.29*s)*(1.-tip*.86)*smoothstep(.65,2.2,-v.z)*(1.-smoothstep(11.,18.,length(drop)))*(1.-night*.35);
+        }`,
+      fragmentShader:`
+        varying float opacity;
+        void main(){gl_FragColor=vec4(.76,.88,1.,opacity);}`
+    });
+    const streaks=this.streaks=new THREE.LineSegments(geometry,material);
+    streaks.visible=false; streaks.frustumCulled=false; streaks.userData.noAO=true;
+    streaks.renderOrder=6; this.scene.add(streaks);
+  }
+  updateRain(dt){
+    if(this.weatherMode==='auto' && (this.showerTime-=dt)<=0){
+      this.shower=!this.shower;
+      this.showerTime=this.shower?40+Math.random()*30:90+Math.random()*90;
+    }
+    const automatic=this.weatherMode==='auto';
+    const on=automatic ? this.warm && this.shower : this.weatherMode==='rain';
+    const intensity=on?1:0;
+    this.rain+=(intensity-this.rain)*(1-Math.exp(-dt*(automatic?.6:2.8)));
+    U.uRain.value=this.rain;
+    U.uWet.value+=(.44+.56*this.rain-U.uWet.value)*(1-Math.exp(-dt*(on?1.4:.12)));
+    this.streaks.visible=this.rain>.015;
+    this.streaks.geometry.setDrawRange(0,[4400,7600,10400][this.quality]||4400);
+  }
   makeSnow() { // falling 1 x 1 plates that wrap around the camera
     const n = 5200, p = new Float32Array(n * 3), s = new Float32Array(n); for (let i = 0; i < n; i++) { p[i * 3] = Math.random() * 70; p[i * 3 + 1] = Math.random() * 34; p[i * 3 + 2] = Math.random() * 70; s[i] = Math.random(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('sd', new THREE.BufferAttribute(s, 1)); this.snowU = { t: U.uTime, cam: { value: new THREE.Vector3() }, amt: { value: 0 }, px: { value: 700 }, day: { value: 1 } }; const m = this.flakes = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.snowU, vertexShader: 'attribute float sd; uniform float t, px; uniform vec3 cam; varying float a, s; void main(){ vec3 b = vec3(70., 34., 70.), q = position + vec3(sin(t * .6 + sd * 40.) * .8 + t * 1.3, -t * (1.7 + sd * 1.5), cos(t * .5 + sd * 23.) * .8 + t * .5); q = mod(q - cam, b) - b * .5 + cam; vec4 v = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * v; s = sd; float d = -v.z; gl_PointSize = clamp(px * (.045 + sd * .05) / d, 1.5, 26.); a = smoothstep(.8, 3., d) * (1. - smoothstep(26., 35., d)); }', fragmentShader: 'uniform float amt, day, t; varying float a, s; void main(){ if (s > amt) discard; float r = s * 50. + t * (s - .5) * 3.; vec2 c = gl_PointCoord - .5; c = mat2(cos(r), -sin(r), sin(r), cos(r)) * c; float q = max(abs(c.x), abs(c.y)); if (q > .36) discard; float st = smoothstep(.2, .16, length(c)); gl_FragColor = vec4(vec3(.8 + .2 * st + .1 * step(q, .3)) * mix(vec3(.62, .7, .9), vec3(1.), day), a * .95); }' })); m.frustumCulled = false; m.userData.noAO = true; m.renderOrder = 6; this.scene.add(m); this.fall = 1; this.fallT = 100; this.cover = .8; }
-  weather(dt) { if ((this.fallT -= dt) < 0) { this.fall = this.fall ? 0 : 1; this.fallT = this.fall ? 90 + Math.random() * 70 : 60 + Math.random() * 60; if (this.onSnow) this.onSnow(this.fall); } this.cover = clamp(this.cover + (this.fall ? .0045 : -.0032) * dt, .5, .97); U.uSnow.value = this.cover; const u = this.snowU; u.amt.value += ((this.warm ? 0 : this.fall) - u.amt.value) * Math.min(1, dt * .35); u.cam.value.copy(this.camera.position); u.px.value = this.h * this.ratio(); u.day.value = 1 - U.uNight.value * .75; this.flakes.visible = u.amt.value > .02; const n = U.uNight.value, d = this.moonDir ||= new THREE.Vector3(-.52, .5, .5).normalize(), M = this.moon; M.visible = this.halo.visible = n > .03; if (M.visible) { M.position.copy(this.camera.position).addScaledVector(d, 1000); M.lookAt(this.camera.position); M.material.opacity = Math.min(1, n * 1.3); this.halo.position.copy(this.camera.position).addScaledVector(d, 1040); this.halo.material.opacity = n * .8; } }
+  weather(dt) { this.updateRain(dt); if ((this.fallT -= dt) < 0) { this.fall = this.fall ? 0 : 1; this.fallT = this.fall ? 90 + Math.random() * 70 : 60 + Math.random() * 60; if (this.onSnow) this.onSnow(this.fall); } this.cover = clamp(this.cover + (this.fall ? .0045 : -.0032) * dt, .5, .97); U.uSnow.value = this.cover; const u = this.snowU; u.amt.value += ((this.warm || this.weatherMode!=='auto' ? 0 : this.fall) - u.amt.value) * Math.min(1, dt * .35); u.cam.value.copy(this.camera.position); u.px.value = this.h * this.ratio(); u.day.value = 1 - U.uNight.value * .75; this.flakes.visible = u.amt.value > .02; const n = U.uNight.value, d = this.moonDir ||= new THREE.Vector3(-.52, .5, .5).normalize(), M = this.moon; M.visible = this.halo.visible = n > .03; if (M.visible) { M.position.copy(this.camera.position).addScaledVector(d, 1000); M.lookAt(this.camera.position); M.material.opacity = Math.min(1, n * 1.3); this.halo.position.copy(this.camera.position).addScaledVector(d, 1040); this.halo.material.opacity = n * .8; } }
   tick(dt, rate) { this.weather(dt); U.uTime.value += dt; const f = Math.abs(((this.hour - (this.envH ?? -9) + 36) % 24) - 12) > (this.busy ? .8 : .3) || this.envH === undefined; if (f) this.envH = this.hour; this.setTime(this.hour + dt * rate * ((this.hour > 16 && this.hour < 18.4) || (this.hour > 5.6 && this.hour < 8) ? .42 : 1), f); }
   follow(x, y, z) { // snap the shadow box to its own texels so edges do not crawl
     const t = 124 / this.sun.shadow.mapSize.x, L = this.sunDir, r = tmp.v.set(0, 1, 0).cross(L).normalize(), u = tmp.v2.copy(L).cross(r);
