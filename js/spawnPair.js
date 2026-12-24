@@ -1,81 +1,145 @@
-// Each car uses the standard stud grid, moving panels, wheels and damage ranges.
-import { PH } from './core.js';
-import { base, DK, GL } from './cars.js';
-const silver = '#c9cdd2', black = '#171a1f';
+import { THREE, mat, PH } from './core.js';
+import { DESIGN } from './cars.js';
 
-function defender() {
-  const parts = [], olive = '#95994e', ivory = '#f5eedb';
-  const p = base(parts, olive, 7, 14, { arch: black, core: DK });
-  // Split the flanks at the door pillars and wheel arches.
-  for (const x of [0, 5]) {
-    for (const z of [0, 2, 4, 6, 8]) p('b', 2, 2, 2.5, x, 3, z, olive);
-    for (const z of [10, 12]) p('b', 2, 2, 2, x, 3, z, olive);
+// [asset, display name, handling, paint, length, width, seat height, seat scale, x, z]
+// Keep the two original bays and leave the central aisle and east ramp clear.
+const lineup = [
+  ['chiron','Bugatti Chiron','sports','#119edc',5.6,2.55,.47,.52,-4,5.6],
+  ['defender','Land Rover Defender','badger','#95994e',5.3,2.55,1.05,.69,4,5.6],
+  ['aston','Aston Martin Valkyrie','arclite','#009885',5.55,2.48,.42,.53,-12,17.2],
+  ['bmw','BMW M4 GT3 EVO','muscle','#ebeff2',5.65,2.5,.56,.61,-7,17.2],
+  ['ferrari','Ferrari FXX K','ferrin','#dd210e',5.65,2.58,.49,.55,-2,17.2],
+  ['lamborghini','Lamborghini Revuelto','sports','#b9da30',5.65,2.46,.39,.5,3,17.2],
+  ['mclaren','McLaren Senna GTR','sports','#1469ae',5.65,2.43,.48,.57,8,17.2],
+  ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,13,17.2]
+];
+const legacy = {
+  chiron:[[.18676,.07217,-.31839],[-.18676,.07217,-.31839],[-.1881,.07589,.26183],[.1881,.07589,.26184]],
+  defender:[[-.22508,.09258,.27181],[.18874,.09258,.27234],[.18875,.09349,-.25503],[-.18875,.09349,-.25503]]
+};
+
+// Partition whole triangles into local damage sections. Each section owns
+// contiguous vertices so the game's existing shed() never tears adjacent panels.
+function build(vertices, faces, palette, body) {
+  const groups = new Map();
+  for (let i=0; i<faces.length; i+=4) {
+    const a=3*faces[i], b=3*faces[i+1], c=3*faces[i+2];
+    const cell = (j,size) => Math.floor((vertices[a+j]+vertices[b+j]+vertices[c+j])/(size*3));
+    const key = body ? cell(0,.46)*65536 + cell(1,.36)*256 + cell(2,.55) : 0;
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(i);
   }
-  p('t', 3, 10, 2.5, 2, 3, 0, olive);
-  p('b', 3, 4, 2, 2, 3, 10, olive);
-  for (const x of [0, 5.8]) p('t', 1.2, 4, .5, x, 5, 10, black);
-  p('b', 4.6, 3, .65, 1.2, 5, 10, olive);
-  p('s', 4.6, 1, .65, 1.2, 5, 13, olive);
-  p('g', 6.4, 8.4, 4.5, .3, 5.5, .35, GL);
-  p('gs', 6.4, 1.35, 4.5, .3, 5.5, 8.75, GL);
-  for (const x of [.1, 6.45]) {
-    for (const z of [.1, 3.4, 5.8, 8.4]) p('t', .45, .38, 4.5, x, 5.5, z, black);
-    p('t', .45, 8.6, .45, x, 5.5, .1, olive);
+  const pos=new Float32Array(faces.length/4*9), col=new Uint16Array(pos.length), rng=[];
+  let cursor=0;
+  for (const list of groups.values()) {
+    const start=cursor, counts=new Map();
+    let dominant=0, best=0;
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for (const i of list) {
+      const index=faces[i+3], color=palette[index], count=(counts.get(index)||0)+1;
+      counts.set(index,count);
+      if (count>best) { dominant=index; best=count; }
+      for (let j=0;j<3;j++) {
+        const v=3*faces[i+j];
+        for(let k=0;k<3;k++){
+          const value=vertices[v+k];
+          min[k]=Math.min(min[k],value); max[k]=Math.max(max[k],value);
+          pos[cursor]=value; col[cursor++]=color[k];
+        }
+      }
+    }
+    if (body) rng.push({s:start/3,n:(cursor-start)/3,x:(min[0]+max[0])/2,y:(min[1]+max[1])/2,z:(min[2]+max[2])/2,
+      w:max[0]-min[0],h:max[1]-min[1],l:max[2]-min[2],c:palette[dominant][3],t:'b'});
   }
-  for (const x of [-.16, 7]) {
-    p('t', .16, 6, .6, x, .25, 4, black);
-    for (const z of [4, 6.4]) p('t', .16, .72, .32, x, 4.65, z, black);
-  }
-  for (const z of [0, 3, 6]) p('b', 7, 3, .8, 0, 10, z, ivory);
-  p('s', 7, .7, .8, 0, 10, 9, ivory);
-  for (const x of [.5, 6.15]) p('t', .35, 7.8, .65, x, 10.8, .5, black);
-  for (const z of [1, 4, 7]) p('t', 6, .35, .35, .5, 11.45, z, black);
-  p('b', 3, 2, 1, 2, 11.8, .75, '#837b68');
-  p('t', 3, 2, .3, 2, 12.8, .75, DK);
-  p('t', 4.4, .18, 2.2, 1.3, 2.65, 14, black);
-  for (const y of [3, 3.65, 4.3]) p('ch', 4, .12, .19, 1.5, y, 14.18, silver);
-  for (const x of [.16, 5.84]) p('hl', 1, .22, 1.7, x, 3, 14, ivory);
-  p('spare', 2.5, .82, 6.25, 2.25, 3, -.85, black);
-  return {parts, W:7, L:14, pw:23, top:39, lift:.09, wheel:1.13, rim:1, kind:'badger'};
+  // Reserve two low central chassis sections, as on the standard cars.
+  rng.sort((a,b)=>a.y+Math.abs(a.x)+Math.abs(a.z)-b.y-Math.abs(b.x)-Math.abs(b.z));
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(col,3,true));
+  geo.setAttribute('aK',new THREE.BufferAttribute(new Uint8Array(cursor/3),1));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return {geo,rng};
 }
 
-function chiron() {
-  const parts = [], navy = '#102f62', blue = '#119edc';
-  const p = base(parts, navy, 6, 14, {arch: navy, core: black});
-  for (const q of parts) if (q.c === navy && q.z >= 10) q.c = blue;
-  for (const x of [0, 3]) {
-    for (const z of [0, 2, 4, 6]) p('b', 3, 2, 1.5, x, 3, z, z < 6 ? navy : blue);
-    p('cv', 3, 6, 1.55, x, 3, 8, blue);
+async function readModel(id,length) {
+  const response=await fetch(new URL('../models/'+id+'.txt',import.meta.url));
+  if (!response.ok) throw Error(response.statusText);
+  const bytes=Uint8Array.from(atob(await response.text()),c=>c.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const data=new Uint8Array(await new Response(stream).arrayBuffer());
+  let offset=0;
+  const byte=()=>data[offset++], word=()=>byte()+byte()*256;
+  function uint(){
+    let n=0,b,scale=1;
+    do { b=byte(); n+=(b&127)*scale; scale*=128; } while(b&128);
+    return n;
   }
-  p('cg', 5, 2.5, 3, .5, 4.5, 1, GL, 2);
-  p('g', 5, 3.3, 3, .5, 4.5, 3.5, GL);
-  p('cg', 5, 2.4, 3, .5, 4.5, 6.8, GL);
-  for (const x of [.5, 3]) p('t', 2.5, 3.4, .54, x, 7.5, 3.45, navy);
-  for (const x of [.5, 4.5]) p('b', 1, 2, .3, x, 8.04, 4, navy);
-  for (const x of [-.1, 6]) {
-    p('t', .1, 4, 2.5, x, .55, 6, blue);
-    p('t', .1, 1.55, 2, x, 1.2, 4.4, black);
-    p('ch', .1, .22, 3.7, x, .9, 4.1, silver);
-    p('ch', .1, 5.8, .3, x, .6, 4.2, silver);
-  }
-  for (const x of [.38, 5.22]) p('t', .4, .5, 3, x, 4.5, 3.5, navy);
-  for (const x of [1.35, 4.15]) p('t', .5, 2.5, .23, x, 4.5, 1, black);
-  p('t', 4.4, .3, 1.8, .8, 1.25, 14, black);
-  p('ch', 1.6, .12, 2.6, 2.2, .65, 14.3, silver);
-  p('t', 1.25, .1, 2.15, 2.375, .8, 14.42, black);
-  for (const x of [.12, 4.48]) for (let j=0;j<4;j++) p('hl', .31, .17, .48, x+j*.36, 3, 14, '#eefaff');
-  p('tl', 5.65, .15, .34, .175, 3.6, -.16, '#ff2129');
-  for (const x of [1.9, 3.3]) p('r', .8, .62, .6, x, .55, -.72, silver);
-  p('w', 5.8, .88, .76, .1, 4.7, -.1, navy);
-  return {parts, W:6, L:14, pw:32, top:60, lift:-.05, lux:true, rim:2, kind:'sports'};
+  function delta(){const n=uint();return (n>>>1)^-(n&1);}
+  const old=legacy[id];
+  const palette=Array.from({length:old?byte():uint()},()=>{
+    const color=new THREE.Color(byte()/255,byte()/255,byte()/255).convertSRGBToLinear();
+    if(id==='lamborghini' && color.r>.79 && color.g===color.r && color.b===color.r && color.r<.83) color.set('#aed831');
+    return [color.r*65535,color.g*65535,color.b*65535,'#'+color.getHexString()];
+  });
+  const axles=old || Array.from({length:4},()=>[delta()/2048,delta()/2048,delta()/2048]);
+  const meshes=[[0,0,0],...axles].map((origin,part)=>{
+    const n=old?word():uint(), m=old?word()+byte()*65536:uint();
+    const vertices=new Float32Array(n*3), faces=new Uint32Array(m*4);
+    const xyz=[0,0,0];
+    for(let j=0;j<vertices.length;j++){
+      const axis=j%3;
+      const q=old ? (byte()-(axis===1?3:128))/130 : (xyz[axis]+=delta())/2048;
+      vertices[j]=(q-origin[axis])*length;
+    }
+    let index=0;
+    for(let j=0;j<faces.length;j+=4){
+      for(let k=0;k<3;k++) faces[j+k]=old?word():(index+=delta());
+      faces[j+3]=old?byte():uint();
+    }
+    return build(vertices,faces,palette,!part);
+  });
+  if (offset!==data.length) throw Error('Invalid vehicle stream');
+  return {meshes,axles};
 }
 
-export function spawnPair(game, garage) {
-  for (const [side, name, design, col] of [
-    [-1, 'Bugatti Chiron', chiron(), '#119edc'],
-    [1, 'Land Rover Defender', defender(), '#95994e']
-  ]) {
-    game.addCar(design.kind, garage.x + side*4, garage.z + 5.6, 0,
-      {design, col, y:PH+.06, set:{keep:true, starter:name}});
+async function fit(c,id) {
+  const {meshes,axles}=await readModel(id,c.L);
+  if (c.dead || c.own) {for(const m of meshes)m.geo.dispose();return;}
+  c.stock={geo:c.m.geometry,rng:c.rng};
+  c.body=meshes[0];
+  c.axles=axles.map((origin,i)=>{
+    const wheel=new THREE.Mesh(meshes[i+1].geo,mat);
+    wheel.position.fromArray(origin).multiplyScalar(c.L);
+    wheel.castShadow=wheel.receiveShadow=true;
+    c.m.add(wheel);
+    return wheel;
+  });
+  setDetail(c,true);
+}
+
+export function setDetail(c,near) {
+  if (!c.body) return;
+  const show=near || c.own || !!c.driver;
+  if(c.hi===show)return;
+  const model=show?c.body:c.stock;
+  c.m.geometry=model.geo; c.rng=model.rng; c.hi=show;
+  for(const wheel of c.axles)wheel.visible=show;
+}
+
+export function rollWheels(c) {
+  for(const wheel of c.axles) wheel.rotation.set(c.spin*.39/wheel.position.y,wheel.position.z>0?c.st*.42:0,0,'YXZ');
+}
+
+export function spawnPair(game,garage) {
+  const ready=[];
+  for(const [id,name,kind,col,length,width,y,k,dx,dz] of lineup){
+    const design=DESIGN[kind](col);
+    const car=game.addCar(kind,garage.x+dx,garage.z+dz,dz>10?Math.PI:0,
+      {design,col,y:PH+.06,set:{keep:true,starter:name}});
+    car.L=length;car.W=width;
+    car.sit={x:id==='haas'?0:.43,y,z:id==='chiron'?-.22:0,k};
+    ready.push(fit(car,id).catch(error=>console.warn(name,error)));
   }
+  game.gridReady=Promise.all(ready);
 }
