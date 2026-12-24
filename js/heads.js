@@ -116,9 +116,29 @@ export function heads(o) { const G = () => new Geo(), both = (k, make) => { o[k]
   }
   for (const k in FACES) { const g = o['brow' + k] = G(), [a, b, slant] = BROWS[k]; for (const s of [-1, 1]) { const u = s > 0 ? b : a; ink(g, onHead, [[s * .058, .376 + u - slant], [s * .096, .389 + u], [s * .13, .386 + u], [s * .158, .37 + u]], t => .0165 * (1 - t * .7) + .002, '#ffffff', .007, 10); } for (let i = 0; i < g.k.length; i++) g.k[i] = 0; }
   const out = [9, 9]; for (const k in HAIR) { const h = HAIR[k](), plain = ['fade', 'hairC', 'beanie'].includes(k); both(k, lo => sculpt(G(), h.f, h.lo, h.hi, lo ? .056 : k === 'beanie' ? .021 : .028, plain ? (k === 'beanie' ? (x, y, z) => .84 + .2 * Math.cos(Math.atan2(x, z) * 26) * (y < .6 ? 1 : 0) : null) : (x, y, z) => { h.f(x, y, z, out); return crease(out) * lerp(.9, 1.04, sst(.1, .6, y)); })); }
-  // Turn the mould around so the visor sits at the nape.
-  const cap = HAIR.hairC();
-  both('backCap', lo => sculpt(G(), (x,y,z)=>cap.f(-x,y,-z),[-.36,.28,-.66],[.36,.68,.36],lo?.056:.028));
+  // A single fitted cut below a panelled baseball cap. Keep the temples clear of the lenses.
+  both('backCap', lo => {
+    const step = lo ? .034 : .018;
+    const g = sculpt(G(), (x,y,z) => {
+      const r = Math.hypot(x,z), a = Math.atan2(x,z);
+      const seam = .005 * Math.exp(-((Math.sin(a*3)/.095)**2)) * sst(.03,.12,r);
+      const dome = Math.hypot(r, Math.max(0,y-.451)*1.34) - .332 + seam;
+      const notch = Math.max(Math.hypot(x,(y-.413)*1.35)-.113,.22-z);
+      let crown = smax(dome,.412+.055*z-y,.018);
+      crown = smax(crown,-notch,.012);
+      const rim = Math.hypot(x,(z+.298)*.9)-.245;
+      const brim = smax(rim,Math.abs(y-.423+x*x*.76-.085*(z+.29))-(lo?.024:.018),.016);
+      const button = ball(x,y-.7,z,.036,.018,.036);
+      return smin(smin(crown,brim,.012),button,.008);
+    },[-.39,.29,-.65],[.39,.77,.4],step);
+    return sculpt(g,(x,y,z)=>{
+      const neckline = .152 + .08*sst(-.19,.05,z) + .202*sst(.095,.204,z);
+      const base = smax(Math.hypot(x,z)-.305,neckline-y,.045);
+      const cut = smax(base,y-.528,.05);
+      const sweep = ball(x-.025,y-.46+x*.32,z-.284,.122,.043,.037);
+      return smin(cut,sweep,.016);
+    },[-.36,.08,-.36],[.36,.59,.39],step,null,'#482d26',K.raw);
+  });
   const shades = o.seaglass = G();
   for (const s of [-1,1]) {
     const lens = [[.018,.344],[.083,.355],[.224,.35],[.245,.332],[.223,.231],[.19,.207],[.112,.201],[.056,.22],[.033,.264]];
