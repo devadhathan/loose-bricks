@@ -17,7 +17,7 @@ const lineup = [
   ['mclaren','McLaren Senna GTR','sports','#1469ae',5.65,2.43,.48,.57,8,17.2],
   ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,13,17.2],
   ['corvette','Chevrolet Corvette Stingray','sports','#f8b80c',5.35,2.82,.46,.53,-11.5,6.5],
-  ['bulldozer','Mini Bulldozer','badger','#f8b820',4.25,2.91,1.18,.63,11.5,6.5]
+  ['bulldozer','Mini Bulldozer','badger','#f8b820',4.25,2.91,1.18,.63,15.5,6.5]
 ];
 const legacy = {
   chiron:[[.18676,.07217,-.31839],[-.18676,.07217,-.31839],[-.1881,.07589,.26183],[.1881,.07589,.26184]],
