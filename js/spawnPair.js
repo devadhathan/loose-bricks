@@ -92,7 +92,8 @@ async function readModel(id,length,full=false) {
     for(let j=0;j<vertices.length;j++){
       const axis=j%3;
       const q=old ? (byte()-(axis===1?3:128))/130 : (xyz[axis]+=delta())/2048;
-      vertices[j]=(q-origin[axis])*length;
+      // Preview wheels are already axle-local. Only full meshes use car coordinates.
+      vertices[j]=(full ? q-origin[axis] : q)*length;
     }
     let index=0;
     for(let j=0;j<faces.length;j+=4){
