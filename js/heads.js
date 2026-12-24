@@ -61,30 +61,54 @@ const locks = (L, x, y, z, k, d, out) => { let m = 9, n2 = 9; for (const l of L)
 const hole = (x, y, z, top = .43, side = .222) => { const a = Math.abs(x) - side + Math.max(0, y - top + .1) * .55, b = y - top + x * x * 1.1, c = .05 - z; return Math.max(a, b, c); };
 const TAU = 6.28319, ring = (a, y, r) => [Math.sin(a) * r, y, Math.cos(a) * r];
 const groove = (u, n, d) => Math.abs(Math.sin(u * n)) * d;
+// Rounded crown with a continuous hairline above the printed brows.
+const crown = (x,y,z) => Math.hypot(x,z,Math.max(0,y-.392)*1.36)-radius;
+function swept(long) {
+  const waves=[];
+  for(let i=0;i<5;i++){
+    const t=i/4;
+    waves.push(lock([.114,.586,.17-t*.235],[-.075,.638+t*.084,.345-t*.245],[-.269-t*.031,.39+t*.063,.164-t*.18],.07,.052,10));
+    waves.push(lock([.115,.574,.166-t*.235],[.228,.592,.207-t*.19],[.277,.372,.105-t*.176],.054,.039,8));
+  }
+  if(long)for(const s of [-1,1])for(let i=0;i<3;i++){
+    const z=.174-i*.077;
+    waves.push(lock([s*.255,.426,z],[s*(.37+i*.006),.31,z+.06],[s*(.266+i*.026),.023+i*.037,z+.012],.065,.036,9));
+  }
+  return {lo:[-.45,-.1,-.44],hi:[.45,.79,.42],f:(x,y,z,o)=>{
+    const a=Math.atan2(x,z);
+    const edge=long?.047+.029*Math.cos(5*a):.156+.085*sst(-.2,.1,z);
+    let d=crown(x,y,z)-(long?.055+.038*sst(.48,.15,y):.029);
+    d+=.007*Math.cos(16*a+y*6)*sst(.65,.44,y);
+    d=smax(d,edge-y,.045);
+    d=smax(d,-hole(x,y,z,.49,.256),.035);
+    d=smax(d,Math.min(.34-y,.271-Math.hypot(x,z)),.025);
+    return locks(waves,x,y,z,.039,d,o);
+  }};
+}
 const HAIR = {
-  // hairA: short sides, a thick swept top
-  hairA: () => { const L = []; for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(-.21, .2, t); L.push(lock([x - .05, .5, -.2 + Math.abs(t - .5) * .1], [x - .02, .655 - Math.abs(t - .45) * .1, .04], [x + .085, .53 + .05 * Math.sin(t * 3), .285 - Math.abs(x) * .32], .062, .026)); } for (let i = 0; i < 4; i++) L.push(lock([-.1 + i * .08, .57, .02], [-.02 + i * .075, .665, .14], [.07 + i * .058, .545 - i * .012, .3 - i * .026], .05, .018)); return { lo: [-.36, .02, -.36], hi: [.36, .7, .36], f: (x, y, z, o) => { let d = skull(x, y, z) - .02 - .016 * sst(.3, .46, y); d = smax(d, .13 + .12 * sst(-.12, .12, z) - y, .03); d = smax(d, -hole(x, y, z, .44, .235), .02); return locks(L, x, y, z, .055, d, o); } }; },
-  // hairB: a moulded bob, combed over from a side parting and flicked at the ends
-  hairB: () => { const PX = .1, L = [lock([PX, .575, .13], [-.08, .66, .27], [-.245, .43, .235], .075, .062, 7), lock([-.21, .47, .24], [-.315, .33, .235], [-.27, .13, .2], .062, .034, 6), lock([PX, .575, .13], [.22, .59, .24], [.265, .42, .19], .055, .05, 6), lock([.255, .45, .19], [.325, .3, .19], [.275, .12, .17], .052, .03, 6)];
-    return { lo: [-.46, -.06, -.46], hi: [.46, .72, .4], f: (x, y, z, o) => { const a = Math.atan2(x, z + .02), t = clamp((.56 - y) / .5, 0, 1), th = .05 + .05 * Math.sin(t * 2.6) + .022 * sst(.8, 1, t), flow = Math.atan2(x - PX, z + .05) * 11 + (y - .5) * (y < .5 ? 2.5 : 0) * Math.sign(x - PX), comb = Math.abs(Math.sin(flow)) ** .6; let d = skull(x, Math.max(y, .1), z) - th - .011 * comb; d += .02 * Math.exp(-(((x - PX) / .02) ** 2)) * sst(.5, .58, y) * sst(-.2, 0, z); const hem = .055 + .022 * Math.sin(a * 5) + .05 * sst(1.6, .7, Math.abs(a)); d = smax(d, hem - y, .045); d = smax(d, -Math.max(Math.hypot(x, z) - .272, y - .26), .03); d = smax(d, -hole(x, y, z, .44, .222), .03); const c = locks(L, x, y, z, .05, d, null); if (o) { o[0] = 0; o[1] = .002 + comb * .03; } return c - 0; } }; },
-  // curls: a cloud of coils
-  curls: () => { const B = []; for (let i = 0; i < 120; i++) { const y = 1 - (i + .5) / 120 * 2, a = i * 2.39996, r = Math.sqrt(1 - y * y), k = 1 + ((i * 7) % 5) * .012, p = [Math.cos(a) * r * .335 * k, .345 + y * .3 * k, Math.sin(a) * r * .33 * k - .02]; if (p[1] < .1 || (p[2] > .1 && p[1] < .45 && Math.abs(p[0]) < .24)) continue; B.push([...p, .055 + ((i * 3) % 4) * .006]); } return { lo: [-.46, .02, -.46], hi: [.46, .74, .42], f: (x, y, z, o) => { let d = skull(x, y, z) - .045, m = 9, n2 = 9; d = smax(d, .1 - y, .04); d = smax(d, -hole(x, y, z, .44, .225), .02); for (const b of B) { const q = Math.hypot(x - b[0], y - b[1], z - b[2]) - b[3]; if (q < m) { n2 = m; m = q; } else if (q < n2) n2 = q; if (q < .1) d = smin(d, q, .02); } if (o) { o[0] = m; o[1] = n2; } return Math.min(d, Math.max(m, d - .001)); } }; },
+  hairA: () => swept(false),
+  hairB: () => swept(true),
+  curls: () => { const B = []; for (let i = 0; i < 120; i++) { const y = 1 - (i + .5) / 120 * 2, a = i * 2.39996, r = Math.sqrt(1 - y * y), k = 1 + ((i * 7) % 5) * .012, p = [Math.cos(a) * r * .335 * k, .345 + y * .3 * k, Math.sin(a) * r * .33 * k - .02]; if (p[1] < .1 || (p[2] > .1 && p[1] < .45 && Math.abs(p[0]) < .24)) continue; B.push([...p, .055 + ((i * 3) % 4) * .006]); } return { lo: [-.46, .02, -.46], hi: [.46, .74, .42], f: (x, y, z, o) => { let d = crown(x, y, z) - .045, m = 9, n2 = 9; d = smax(d, .1 - y, .04); d = smax(d, -hole(x, y, z, .44, .225), .02); for (const b of B) { const q = Math.hypot(x - b[0], y - b[1], z - b[2]) - b[3]; if (q < m) { n2 = m; m = q; } else if (q < n2) n2 = q; if (q < .1) d = smin(d, q, .02); } if (o) { o[0] = m; o[1] = n2; } return Math.min(d, Math.max(m, d - .001)); } }; },
   // pony: combed back into a high tail
-  pony: () => { const L = [lock([0, .5, -.24], [.02, .72, -.42], [.06, .36, -.52], .066, .078, 7), lock([.03, .48, -.27], [.1, .6, -.48], [.12, .2, -.45], .05, .05, 7), lock([-.03, .48, -.27], [-.08, .62, -.46], [-.05, .12, -.44], .055, .03, 7), lock([0, .5, -.28], [0, .5, -.54], [.03, .06, -.4], .05, .016, 7), lock([-.13, .5, .2], [-.25, .46, .24], [-.268, .2, .15], .022, .008), lock([.14, .5, .2], [.26, .46, .22], [.272, .24, .14], .02, .007)]; return { lo: [-.36, .0, -.64], hi: [.36, .72, .36], f: (x, y, z, o) => { let d = skull(x, y, z) - .032 + groove(Math.atan2(x, y - .5 + (z + .2) * .2 - .12), 15, .009); d = smax(d, .14 - y + z * .3, .03); d = smax(d, -hole(x, y, z, .465, .238), .02); d = locks(L, x, y, z, .024, d, o); const t = Math.hypot(Math.hypot(x, (y - .515) * .9) - .048, z + .27) - .024; return Math.min(d, t); } }; },
+  pony: () => { const L = [lock([0, .5, -.24], [.02, .72, -.42], [.06, .36, -.52], .066, .078, 7), lock([.03, .48, -.27], [.1, .6, -.48], [.12, .2, -.45], .05, .05, 7), lock([-.03, .48, -.27], [-.08, .62, -.46], [-.05, .12, -.44], .055, .03, 7), lock([0, .5, -.28], [0, .5, -.54], [.03, .06, -.4], .05, .016, 7), lock([-.13, .5, .2], [-.25, .46, .24], [-.268, .2, .15], .022, .008), lock([.14, .5, .2], [.26, .46, .22], [.272, .24, .14], .02, .007)]; return { lo: [-.36, .0, -.64], hi: [.4, .8, .4], f: (x, y, z, o) => { let d = crown(x, y, z) - .032 + groove(Math.atan2(x, y - .5 + (z + .2) * .2 - .12), 15, .009); d = smax(d, .14 - y + z * .3, .03); d = smax(d, -hole(x, y, z, .49, .258), .02); d = locks(L, x, y, z, .024, d, o); const t = Math.hypot(Math.hypot(x, (y - .515) * .9) - .048, z + .27) - .024; return Math.min(d, t); } }; },
   // locs: long ropes tied nowhere in particular
-  locs: () => { const L = []; for (let i = 0; i < 20; i++) { const a = lerp(.86, TAU - .86, i / 19), len = .02 + ((i * 5) % 7) * .022, f = ring(a, .32, .322), w = .034; L.push(lock([Math.sin(a) * .07, .585, Math.cos(a) * .07 - .03], [f[0] * 1.02, .57, f[2]], f, w, w, 4)); L.push(lock(f, ring(a, .2, .35), ring(a + ((i % 3) - 1) * .07, len, .345), w, w * .8, 4)); } for (let i = 0; i < 5; i++) L.push(lock([-.02, .58, -.02], [-.18 + i * .09, .64, .16], [-.2 + i * .1, .475 - Math.abs(i - 2) * .02, .262 - Math.abs(i - 2) * .025], .034, .03, 4)); return { lo: [-.44, -.04, -.44], hi: [.44, .7, .4], f: (x, y, z, o) => { let d = skull(x, y, z) - .02; d = smax(d, .2 - y, .03); d = smax(d, -hole(x, y, z, .46, .225), .02); return locks(L, x, y, z, .01, d, o); } }; },
+  locs: () => { const L = []; for (let i = 0; i < 20; i++) { const a = lerp(.86, TAU - .86, i / 19), len = .02 + ((i * 5) % 7) * .022, f = ring(a, .32, .322), w = .034; L.push(lock([Math.sin(a) * .07, .585, Math.cos(a) * .07 - .03], [f[0] * 1.02, .57, f[2]], f, w, w, 4)); L.push(lock(f, ring(a, .2, .35), ring(a + ((i % 3) - 1) * .07, len, .345), w, w * .8, 4)); } for (let i = 0; i < 5; i++) L.push(lock([-.02, .58, -.02], [-.18 + i * .09, .64, .16], [-.2 + i * .1, .475 - Math.abs(i - 2) * .02, .262 - Math.abs(i - 2) * .025], .034, .03, 4)); return { lo: [-.44, -.04, -.44], hi: [.44, .7, .4], f: (x, y, z, o) => { let d = crown(x, y, z) - .02; d = smax(d, .2 - y, .03); d = smax(d, -hole(x, y, z, .46, .225), .02); return locks(L, x, y, z, .01, d, o); } }; },
   // bun: combed up with a twist on top
-  bun: () => { const L = []; for (let i = 0; i < 3; i++) { const a = i * 2.094; L.push(lock([Math.cos(a) * .1, .58, Math.sin(a) * .1 - .07], [Math.cos(a + 1.1) * .19, .67, Math.sin(a + 1.1) * .19 - .07], [Math.cos(a + 2.3) * .05, .735, Math.sin(a + 2.3) * .05 - .07], .06, .042, 6)); } L.push(lock([-.12, .5, .2], [-.25, .47, .22], [-.27, .22, .14], .02, .008)); return { lo: [-.36, .05, -.38], hi: [.36, .82, .36], f: (x, y, z, o) => { let d = skull(x, y, z) - .03 + groove(Math.atan2(x, z + .07), 14, .008); d = smax(d, .15 - y + z * .25, .03); d = smax(d, -hole(x, y, z, .465, .236), .02); d = smin(d, ball(x, y - .65, z + .07, .1, .08, .1), .03); return locks(L, x, y, z, .018, d, o); } }; },
+  bun: () => { const L = []; for (let i = 0; i < 3; i++) { const a = i * 2.094; L.push(lock([Math.cos(a) * .1, .58, Math.sin(a) * .1 - .07], [Math.cos(a + 1.1) * .19, .67, Math.sin(a + 1.1) * .19 - .07], [Math.cos(a + 2.3) * .05, .735, Math.sin(a + 2.3) * .05 - .07], .06, .042, 6)); } L.push(lock([-.12, .5, .2], [-.25, .47, .22], [-.27, .22, .14], .02, .008)); return { lo: [-.36, .05, -.38], hi: [.36, .82, .36], f: (x, y, z, o) => { let d = crown(x, y, z) - .03 + groove(Math.atan2(x, z + .07), 14, .008); d = smax(d, .15 - y + z * .25, .03); d = smax(d, -hole(x, y, z, .49, .256), .02); d = smin(d, ball(x, y - .65, z + .07, .1, .08, .1), .03); return locks(L, x, y, z, .018, d, o); } }; },
   // fade: tight at the sides, flat and sharp on top
-  fade: () => ({ lo: [-.38, .1, -.38], hi: [.38, .7, .38], f: (x, y, z) => { let d = skull(x, y, z) - .012 - .052 * sst(.36, .47, y) + .0045 * Math.sin(x * 105) * Math.sin(y * 105) * Math.sin(z * 105); d = smax(d, .2 - y + .1 * sst(-.1, .15, z), .02); d = smax(d, y - .592, .03); return smax(d, -hole(x, y, z, .455, .225), .012); } }),
+  fade: () => ({ lo: [-.38, .1, -.38], hi: [.4, .73, .4], f: (x, y, z) => { let d = crown(x, y, z) - .012 - .052 * sst(.36, .47, y) + .0045 * Math.sin(x * 105) * Math.sin(y * 105) * Math.sin(z * 105); d = smax(d, .2 - y + .1 * sst(-.1, .15, z), .02); d = smax(d, y - .592, .03); return smax(d, -hole(x, y, z, .455, .225), .012); } }),
   // beard: full, combed down
   beard: () => { const L = []; for (let i = 0; i < 9; i++) { const a = lerp(-1.12, 1.12, i / 8), c = Math.cos(a); L.push(lock(ring(a, .13, .272), ring(a, .03, .315), [Math.sin(a) * .2, -.075 - c * .035, Math.cos(a) * .3], .045, .016, 4)); } for (const s of [-1, 1]) L.push(lock([s * .008, .176, .3], [s * .07, .184, .3], [s * .125, .118, .272], .021, .009, 4)); return { lo: [-.36, -.18, -.1], hi: [.36, .34, .4], f: (x, y, z, o) => { let d = skull(x, y, z) - .02; d = smax(d, y - .1 - .22 * sst(.17, .27, Math.abs(x)), .025); d = smax(d, .02 - z, .02); d = locks(L, x, y, z, .022, d, o); return smax(d, -Math.max(Math.abs(x) - .075, Math.abs(y - .11) - .024, .1 - z), .014); } }; },
   // hairC: a cap with a bent brim
-  hairC: () => ({ lo: [-.36, .28, -.36], hi: [.36, .68, .66], f: (x, y, z) => { let d = skull(x, y - .018, z) - .036 + .004 * Math.exp(-((Math.abs(Math.sin(Math.atan2(x, z) * 3)) / .05) ** 2)); d = smax(d, .405 - y - z * .06, .012); const yb = .418 - x * x * 1.15 - Math.max(0, z - .3) * .12, b = Math.max(Math.hypot(x / .235, (z - .27) / .3) * .235 - .235, .2 - z), br = Math.hypot(Math.max(b + .012, 0), Math.max(Math.abs(y - yb) - .004, 0)) - .013; d = smin(d, br, .012); return Math.min(d, ball(x, y - .6, z, .028, .014, .028)); } }),
+  hairC: () => ({ lo: [-.36, .28, -.36], hi: [.39, .75, .66], f: (x, y, z) => { let d = crown(x, y - .018, z) - .036 + .004 * Math.exp(-((Math.abs(Math.sin(Math.atan2(x, z) * 3)) / .05) ** 2)); d = smax(d, .405 - y - z * .06, .012); const yb = .418 - x * x * 1.15 - Math.max(0, z - .3) * .12, b = Math.max(Math.hypot(x / .235, (z - .27) / .3) * .235 - .235, .2 - z), br = Math.hypot(Math.max(b + .012, 0), Math.max(Math.abs(y - yb) - .004, 0)) - .013; d = smin(d, br, .012); return Math.min(d, ball(x, y - .6, z, .028, .014, .028)); } }),
   // beanie: ribbed knit, rolled cuff, bobble
-  beanie: () => ({ lo: [-.4, .32, -.4], hi: [.4, .84, .4], f: (x, y, z) => { const a = Math.atan2(x, z), rib = .008 * Math.cos(a * 26) * sst(.02, .12, Math.hypot(x, z)); let d = skull(x, y - .06 * sst(.4, .6, y), z) - .04 - rib; d = smax(d, .4 - y, .02); const c = smax(skull(x, .36, z) - .066 - rib * 1.2, Math.abs(y - .44) - .05, .035); d = smin(d, c, .012); const p = [x, y - .7, z], q = Math.hypot(...p) - .082 - .01 * Math.sin(p[0] * 75) * Math.sin(p[1] * 75) * Math.sin(p[2] * 75); return Math.min(d, q); } }),
+  beanie: () => ({ lo: [-.4, .32, -.4], hi: [.4, .84, .4], f: (x, y, z) => { const a = Math.atan2(x, z), rib = .008 * Math.cos(a * 26) * sst(.02, .12, Math.hypot(x, z)); let d = crown(x, y - .06 * sst(.4, .6, y), z) - .04 - rib; d = smax(d, .4 - y, .02); const c = smax(skull(x, .36, z) - .066 - rib * 1.2, Math.abs(y - .44) - .05, .035); d = smin(d, c, .012); const p = [x, y - .7, z], q = Math.hypot(...p) - .082 - .01 * Math.sin(p[0] * 75) * Math.sin(p[1] * 75) * Math.sin(p[2] * 75); return Math.min(d, q); } }),
   // under: what shows below a hat
-  under: () => { const L = []; for (let i = 0; i < 12; i++) { const a = lerp(.95, TAU - .95, i / 11), f = ring(a, .38, .3); L.push(lock(f, ring(a, .2, .36), ring(a + (i % 2 ? .1 : -.1), .02 + (i % 3) * .02, .325), .058, .022, 5)); } return { lo: [-.42, -.06, -.42], hi: [.42, .46, .36], f: (x, y, z, o) => { let d = skull(x, y, z) - .02; d = smax(d, .15 - y, .03); d = smax(d, y - .42, .02); d = smax(d, -hole(x, y, z, .5, .24), .02); return locks(L, x, y, z, .024, d, o); } }; } };
+  under: () => ({lo:[-.36,.04,-.36],hi:[.36,.48,.36],f:(x,y,z,o)=>{
+    if(o){o[0]=0;o[1]=.05}
+    const edge=.119+.113*sst(-.21,.06,z)+.214*sst(.085,.19,z);
+    return smax(smax(Math.hypot(x,z)-.306,edge-y,.035),y-.434,.018);
+  }}) };
 export const HAIR_IDS = ['hairA', 'hairB', 'curls', 'pony', 'locs', 'bun', 'fade'];
 const santaRed = (x, y, z) => { const P = SL.P; let d = smax(skull(x, y - .02, z) - .034, .44 - y, .02); let q = 9; for (let i = 0; i < P.length - 1; i++) q = Math.min(q, seg(x, y, z, P[i], P[i + 1])); return smin(d, q, .09); }, SL = lock([0, .56, -.02], [.06, .92, -.1], [.36, .56, -.14], .16, .045, 7), fluff = (x, y, z) => .009 * Math.sin(x * 62 + z * 20) * Math.sin(y * 66) * Math.sin(z * 62 - x * 18);
 // ---------- printed tees ----------
@@ -139,6 +163,9 @@ export function heads(o) { const G = () => new Geo(), both = (k, make) => { o[k]
       return smin(cut,sweep,.016);
     },[-.36,.08,-.36],[.36,.59,.39],step,null,'#482d26',K.raw);
   });
+  const necklace = o.shellChain = G();
+  ink(necklace,onTee,[[-.151,.74],[-.117,.654],[0,.59],[.117,.654],[.151,.74]],.007,'#f4d799',.012);
+  print(necklace,onTee,oval(0,.579,.015,.021),'#ffd991',.014);
   const shades = o.seaglass = G();
   for (const s of [-1,1]) {
     const lens = [[.018,.344],[.083,.355],[.224,.35],[.245,.332],[.223,.231],[.19,.207],[.112,.201],[.056,.22],[.033,.264]];
