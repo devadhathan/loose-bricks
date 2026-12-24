@@ -28,7 +28,7 @@ function profile(I, x, z, n, big) { if(I.id==="coast")return coastProfile(x,z,n,
   h += rim * (a * 6); return [h, 0]; }
 const RING3 = ['#5fae4c', '#57a245', '#68b854'];
 function colour(I, h, t, v, x, z) { if (t === 2) return ['#3f4246', K.road]; if (t === 3) return ['#b8b8b2', K.tile]; if (t === 6) return [['#ff5a1a', '#ff8a2a', '#ff3b0a'][v % 3], K.glow]; if (t === 1) return ['#6b5a44', 0];
-  if(I.id==='coast')return h<.55?['#ffe4ad',K.sand]:x> -575&&z> -1100&&z< -810?['#cabfbb',K.tile]:[h>14?'#627e52':x> -1000&&x< -650?'#669c64':'#85ba59',K.studs]; if (h < .15 && t !== 7) return [I.id === 'vol' ? '#4a4648' : '#ead9b2', K.sand]; if (I.id === 'key' && h < 2.6) return [['#ead9b2', '#e6d3a8', '#eedfbd'][v % 3], K.sand];
+  if(I.id==='coast')return h<.55||(x>-310&&z>-1100&&z<-815)?['#ffe4ad',K.sand]:x> -575&&z> -1100&&z< -810?['#cabfbb',K.tile]:[h>14?'#627e52':x> -1000&&x< -650?'#669c64':'#85ba59',K.studs]; if (h < .15 && t !== 7) return [I.id === 'vol' ? '#4a4648' : '#ead9b2', K.sand]; if (I.id === 'key' && h < 2.6) return [['#ead9b2', '#e6d3a8', '#eedfbd'][v % 3], K.sand];
   if (I.id === 'des') return h < 14 ? [['#e3b365', '#dda757', '#e9bd72'][v % 3], K.sand] : [['#d98a45', '#c8693a', '#e6a55a', '#b4532f'][Math.floor(h / 3.2) % 4], K.studs]; if (I.id === 'vol') return [h > 96 ? ['#5a3f3a', '#4a3a38'][v % 2] : h > 12 ? ['#4b474a', '#413e42', '#575255'][v % 3] : ['#4f6b45', '#5a7548', '#5f5c50'][v % 3], K.studs]; if (I.id === 'key') return [h > 20 ? ['#2f7a3b', '#3a8a40'][v % 2] : ['#3f9a48', '#4aa64c', '#37904a'][v % 3], K.studs]; return [RING3[v % 3], K.studs]; }
 export function outer(city) { const R = seeded(909); city.paths = []; for (const id of ['air', 'rock', 'pine']) for (const L of ROADS[id]) city.paths.push({ pts: L.flatMap((a, i) => { const b = L[i + 1]; if (!b) return [a]; const m = Math.max(1, Math.round(hyp(b[0] - a[0], b[1] - a[1]) / 6)); return Array.from({ length: m }, (_, k) => a.map((v, q) => v + (b[q] - v) * k / m)); }), id }); city.bridgeTo(-660, -64, -660, 302, 9); city.bridgeTo(64, 209, 64, 558, 9); city.bridgeTo(-514, 768, -182, 768, 9); city.bridgeTo(560, -746, 560, -420, 9); city.bridgeTo(966, 120, 1148, 120, 7); city.bridgeTo(1450, -506, 1450, -288, 7);
   city.bridgeTo(-320,-780,-320,-454,9);
@@ -121,11 +121,17 @@ function glasswater(city){
  function block(g,x,z,w,d,h,tint){
    let y=city.height(x,z);
    if(y<0)return;
+   const hotel=x>-395;
+   if(hotel)h+=16;
    const top=y+h;
    g.box(x,top/2-1,z,w,top+2,d,tint,K.wall,.08);
    for(let j=3;j<h-1;j+=4){
-     g.box(x,y+j,z,w+.19,1.94,d+.19,dark,K.glass,.03);
+     g.box(x,y+j,z,w+.19,hotel?3.72:1.94,d+.19,hotel?'#368699':dark,K.glass,.03);
      g.box(x,y+j-1,z,w+1,.24,d+1,ivory,0,.03);
+   }
+   if(hotel)for(const s of [-1,1])for(let n=-2;n<=2;n++){
+     g.box(x+s*(w/2+.18),y+h/2,z+n*d*.205,.32,h,.27,ivory);
+     g.box(x+n*w*.205,y+h/2,z+s*(d/2+.18),.27,h,.32,ivory);
    }
    g.box(x,top,z,w+1,.48,d+1,ivory,K.studs,.04);
    g.box(x,top+1,z,w*.4,1.8,d*.45,tint);
@@ -151,6 +157,48 @@ function glasswater(city){
    }
    city.parking.push({x:X+30,z:Z,h:0,y:city.height(X+30,Z),want:true});
    done(city,g,X,Z,72);
+ }
+ // Beachfront highway and lookout
+ for(const z of [-809,-969]){
+   const x=-320,y=city.height(x,z),g=new Geo();
+   for(const s of [-1,1]){
+     g.box(x+s*8,y+4,z,.28,8,.36,dark);
+     const a=x+s*3.67;
+     g.box(a,y+6.85,z,7.1,2.15,.24,ivory);
+     city.sign(s===1?'Prism Beach ↑':z===-809?'← Paddock':'← Glasswater',a,y+6.94,z+.14,6.94,1.79,0,'#006653','#ffffff');
+     g.box(a,y+5.93,z+.15,6.94,.16,.04,gold);
+   }
+   for(const h of [6,7.8])g.box(x,y+h,z-.21,16,.2,.18,dark);
+   done(city,g,x,z,22);
+ }
+ for(let j=0;j<18;j++){
+   const z=-836-j*14,x=-305+Math.sin(j*3)*2;
+   city.prop('palm',x,z,j,city.height(x,z),{s:1+(j%3)*.17});
+   for(let k=0;k<5;k++){
+     const a=x+Math.cos(k*2)*1.5,b=z+Math.sin(k*2)*1.5;
+     city.prop(k%2?'tuft':'blooms',a,b,k,city.height(a,b));
+   }
+ }
+ {
+   const g=new Geo(),x=-290,z=-937,y=city.height(x,z),red='#ef5139';
+   g.box(x,y+5,z,4,10,4,ivory,K.wall);
+   g.box(x,y+9.6,z,4.2,.8,4.2,red);
+   g.box(x,y+10,z,7,.35,7,dark);
+   g.box(x,y+11.4,z,5.3,2.6,5.3,'#24677b',K.glass);
+   for(const s of [-1,1]){
+     g.box(x+s*3.3,y+11,z,.1,.12,6.7,ivory);
+     g.box(x,y+11,z+s*3.3,6.7,.12,.1,ivory);
+     for(let i=-3;i<=3;i++){
+       g.box(x+s*3.3,y+10.55,z+i,.08,1,.08,ivory);
+       g.box(x+i,y+10.55,z+s*3.3,.08,1,.08,ivory);
+     }
+     for(const t of [-1,1])g.box(x+s*2.65,y+11.4,z+t*2.65,.26,2.8,.26,red);
+   }
+   for(let i=0;i<7;i++)g.box(x,y+12.8+i*.27,z,8-i,.3,8-i,i?dark:red);
+   g.box(x,y+15.7,z,.13,3,.13,ivory);
+   g.box(x+.85,y+16.8,z,1.7,.82,.09,red);
+   city.solid(x-2,z-2,x+2,z+2,y+10);
+   done(city,g,x,z,32);
  }
  // Relay equipment, built on the actual shoulders rather than the carriageway.
  for(const [x,z] of [[-331,-916],[-660,-987],[-870,-989],[-1106,-977],[-1137,-1187],[-777,-763]]){
