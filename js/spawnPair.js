@@ -1,76 +1,81 @@
-// Adapted from VTX's vehicle models. Chiron mesh adaptation: CC BY-NC-SA 4.0.
-// https://sketchfab.com/3d-models/lego-technic-bugatti-chiron-c2a54e2e979a4905b859c1533b498221
-// https://creativecommons.org/licenses/by-nc-sa/4.0/
-import { THREE, mat, PH } from './core.js';
-const cars = [
-  { id:'chiron', name:'Bugatti Chiron', base:'sports', color:'#128dc8', side:-1, length:5.6, width:2.55,
-    axles:[[.18676,.07217,-.31839],[-.18676,.07217,-.31839],[-.1881,.07589,.26183],[.1881,.07589,.26184]] },
-  { id:'defender', name:'Land Rover Defender', base:'badger', color:'#9b9a5a', side:1, length:5.3, width:2.5,
-    axles:[[-.22508,.09258,.27181],[.18874,.09258,.27234],[.18875,.09349,-.25503],[-.18875,.09349,-.25503]] }
-];
+// Each car uses the standard stud grid, moving panels, wheels and damage ranges.
+import { PH } from './core.js';
+import { base, DK, GL } from './cars.js';
+const silver = '#c9cdd2', black = '#171a1f';
 
-// One palette and five indexed meshes. Rebase each wheel around its own axle.
-async function decode(model) {
-  const response = await fetch(new URL('../models/' + model.id + '.txt', import.meta.url));
-  if (!response.ok) throw Error(response.statusText);
-  const bytes = Uint8Array.from(atob(await response.text()), c => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const a = new Uint8Array(await new Response(stream).arrayBuffer());
-  let i = 0;
-  const byte = () => a[i++], word = () => byte() + 256 * byte();
-  const colors = Array.from({length:byte()}, () => new THREE.Color(byte()/255, byte()/255, byte()/255).convertSRGBToLinear());
-  return [[0,0,0], ...model.axles].map(origin => {
-    const count = word(), faces = word() + 65536 * byte(), start = i;
-    i += count * 3;
-    const geo = new THREE.BufferGeometry(), pos = new Float32Array(faces*9), col = new Uint16Array(faces*9);
-    for (let f = 0; f < faces; f++) {
-      for (let j = 0; j < 3; j++) {
-        const p = start + 3 * word(), v = f*9 + j*3;
-        pos[v] = ((a[p]-128)/130-origin[0])*model.length;
-        pos[v+1] = ((a[p+1]-3)/130-origin[1])*model.length;
-        pos[v+2] = ((a[p+2]-128)/130-origin[2])*model.length;
-      }
-      const c = colors[byte()];
-      for (let v = f*9; v < f*9+9; v+=3) {
-        col[v] = c.r*65535; col[v+1] = c.g*65535; col[v+2] = c.b*65535;
-      }
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col,3,true));
-    geo.setAttribute('aK', new THREE.BufferAttribute(new Uint8Array(faces*3),1));
-    geo.computeVertexNormals();
-    geo.computeBoundingSphere();
-    return geo;
-  });
+function defender() {
+  const parts = [], olive = '#95994e', ivory = '#f5eedb';
+  const p = base(parts, olive, 7, 14, { arch: black, core: DK });
+  // Split the flanks at the door pillars and wheel arches.
+  for (const x of [0, 5]) {
+    for (const z of [0, 2, 4, 6, 8]) p('b', 2, 2, 2.5, x, 3, z, olive);
+    for (const z of [10, 12]) p('b', 2, 2, 2, x, 3, z, olive);
+  }
+  p('t', 3, 10, 2.5, 2, 3, 0, olive);
+  p('b', 3, 4, 2, 2, 3, 10, olive);
+  for (const x of [0, 5.8]) p('t', 1.2, 4, .5, x, 5, 10, black);
+  p('b', 4.6, 3, .65, 1.2, 5, 10, olive);
+  p('s', 4.6, 1, .65, 1.2, 5, 13, olive);
+  p('g', 6.4, 8.4, 4.5, .3, 5.5, .35, GL);
+  p('gs', 6.4, 1.35, 4.5, .3, 5.5, 8.75, GL);
+  for (const x of [.1, 6.45]) {
+    for (const z of [.1, 3.4, 5.8, 8.4]) p('t', .45, .38, 4.5, x, 5.5, z, black);
+    p('t', .45, 8.6, .45, x, 5.5, .1, olive);
+  }
+  for (const x of [-.16, 7]) {
+    p('t', .16, 6, .6, x, .25, 4, black);
+    for (const z of [4, 6.4]) p('t', .16, .72, .32, x, 4.65, z, black);
+  }
+  for (const z of [0, 3, 6]) p('b', 7, 3, .8, 0, 10, z, ivory);
+  p('s', 7, .7, .8, 0, 10, 9, ivory);
+  for (const x of [.5, 6.15]) p('t', .35, 7.8, .65, x, 10.8, .5, black);
+  for (const z of [1, 4, 7]) p('t', 6, .35, .35, .5, 11.45, z, black);
+  p('b', 3, 2, 1, 2, 11.8, .75, '#837b68');
+  p('t', 3, 2, .3, 2, 12.8, .75, DK);
+  p('t', 4.4, .18, 2.2, 1.3, 2.65, 14, black);
+  for (const y of [3, 3.65, 4.3]) p('ch', 4, .12, .19, 1.5, y, 14.18, silver);
+  for (const x of [.16, 5.84]) p('hl', 1, .22, 1.7, x, 3, 14, ivory);
+  p('spare', 2.5, .82, 6.25, 2.25, 3, -.85, black);
+  return {parts, W:7, L:14, pw:23, top:39, lift:.09, wheel:1.13, rim:1, kind:'badger'};
+}
+
+function chiron() {
+  const parts = [], navy = '#102f62', blue = '#119edc';
+  const p = base(parts, navy, 6, 14, {arch: navy, core: black});
+  for (const q of parts) if (q.c === navy && q.z >= 10) q.c = blue;
+  for (const x of [0, 3]) {
+    for (const z of [0, 2, 4, 6]) p('b', 3, 2, 1.5, x, 3, z, z < 6 ? navy : blue);
+    p('cv', 3, 6, 1.55, x, 3, 8, blue);
+  }
+  p('cg', 5, 2.5, 3, .5, 4.5, 1, GL, 2);
+  p('g', 5, 3.3, 3, .5, 4.5, 3.5, GL);
+  p('cg', 5, 2.4, 3, .5, 4.5, 6.8, GL);
+  for (const x of [.5, 3]) p('t', 2.5, 3.4, .54, x, 7.5, 3.45, navy);
+  for (const x of [.5, 4.5]) p('b', 1, 2, .3, x, 8.04, 4, navy);
+  for (const x of [-.1, 6]) {
+    p('t', .1, 4, 2.5, x, .55, 6, blue);
+    p('t', .1, 1.55, 2, x, 1.2, 4.4, black);
+    p('ch', .1, .22, 3.7, x, .9, 4.1, silver);
+    p('ch', .1, 5.8, .3, x, .6, 4.2, silver);
+  }
+  for (const x of [.38, 5.22]) p('t', .4, .5, 3, x, 4.5, 3.5, navy);
+  for (const x of [1.35, 4.15]) p('t', .5, 2.5, .23, x, 4.5, 1, black);
+  p('t', 4.4, .3, 1.8, .8, 1.25, 14, black);
+  p('ch', 1.6, .12, 2.6, 2.2, .65, 14.3, silver);
+  p('t', 1.25, .1, 2.15, 2.375, .8, 14.42, black);
+  for (const x of [.12, 4.48]) for (let j=0;j<4;j++) p('hl', .31, .17, .48, x+j*.36, 3, 14, '#eefaff');
+  p('tl', 5.65, .15, .34, .175, 3.6, -.16, '#ff2129');
+  for (const x of [1.9, 3.3]) p('r', .8, .62, .6, x, .55, -.72, silver);
+  p('w', 5.8, .88, .76, .1, 4.7, -.1, navy);
+  return {parts, W:6, L:14, pw:32, top:60, lift:-.05, lux:true, rim:2, kind:'sports'};
 }
 
 export function spawnPair(game, garage) {
-  for (const model of cars) {
-    const x = garage.x + model.side * 4, z = garage.z + 5.6;
-    const c = game.addCar(model.base, x, z, 0, {col:model.color, y:PH+.06, set:{keep:true, starter:model.name}});
-    c.hi = true;
-    c.sit = model.id === 'chiron' ? {x:.46, y:.47, z:-.22, k:.52} : {x:.46, y:1.05, z:.03, k:.69};
-    c.L = model.length;
-    c.W = model.width;
-    // Stock chassis stays drivable even when asset loading is unavailable.
-    decode(model).then(([body, ...wheels]) => {
-      if (c.dead) return;
-      c.m.geometry = body;
-      c.rng = [];
-      c.own = true;
-      c.axles = wheels.map((geo, index) => {
-        const wheel = new THREE.Mesh(geo, mat);
-        wheel.position.fromArray(model.axles[index]).multiplyScalar(model.length);
-        wheel.castShadow = wheel.receiveShadow = true;
-        c.m.add(wheel);
-        return wheel;
-      });
-    }).catch(error => console.warn(model.name, error));
-  }
-}
-
-export function rollWheels(c) {
-  for (const wheel of c.axles) {
-    wheel.rotation.set(c.spin * .39 / wheel.position.y, wheel.position.z > 0 ? c.st * .42 : 0, 0, 'YXZ');
+  for (const [side, name, design, col] of [
+    [-1, 'Bugatti Chiron', chiron(), '#119edc'],
+    [1, 'Land Rover Defender', defender(), '#95994e']
+  ]) {
+    game.addCar(design.kind, garage.x + side*4, garage.z + 5.6, 0,
+      {design, col, y:PH+.06, set:{keep:true, starter:name}});
   }
 }
