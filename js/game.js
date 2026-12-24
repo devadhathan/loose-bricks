@@ -51,12 +51,12 @@ export const WEAPONS = [
 const WP = Object.fromEntries(WEAPONS.map(w => [w.id, w])); export const usd = n => '$' + Math.round(n).toLocaleString('en-US');
 // The people who hand out work, one waiting by each job ring
 export const FIXERS = {
-  deadAir: {"name":"Finn Vale","look":{"skin":"#894e34","shirt":"#335679","pants":"#16263d","hair":"#192833","ht":"backCap","ex":[["under","#332330"],["seaglass","#fff"],["belt","#fff"]],"coastal":true,"top":"tee","tank":true,"print":"pTide"}},
+  deadAir: {"name":"Finn Vale","look":{"skin":"#894e34","shirt":"#335679","pants":"#16263d","hair":"#192833","ht":"backCap","ex":[["seaglass","#fff"],["belt","#fff"]],"coastal":true,"top":"tee","tank":true,"print":"pTide"}},
   carbon: {"name":"Kit Vale","look":{"skin":"#995937","shirt":"#201c2a","pants":"#213956","hair":"#512c24","ht":"pony","face":"headE","coastal":true,"top":"tee","print":"pTape"}},
-  relay: {"name":"Finn Vale","look":{"skin":"#894e34","shirt":"#335679","pants":"#16263d","hair":"#192833","ht":"backCap","ex":[["under","#332330"],["seaglass","#fff"],["belt","#fff"]],"coastal":true,"top":"tee","tank":true,"print":"pTide"}},
+  relay: {"name":"Finn Vale","look":{"skin":"#894e34","shirt":"#335679","pants":"#16263d","hair":"#192833","ht":"backCap","ex":[["seaglass","#fff"],["belt","#fff"]],"coastal":true,"top":"tee","tank":true,"print":"pTide"}},
   spool: {"name":"Kit Vale","look":{"skin":"#995937","shirt":"#201c2a","pants":"#213956","hair":"#512c24","ht":"pony","face":"headE","coastal":true,"top":"tee","print":"pTape"}},
   onAir: {"name":"Kit Vale","look":{"skin":"#995937","shirt":"#201c2a","pants":"#213956","hair":"#512c24","ht":"pony","face":"headE","coastal":true,"top":"tee","print":"pTape"}},
-  deeds: {"name":"Finn Vale","look":{"skin":"#894e34","shirt":"#335679","pants":"#16263d","hair":"#192833","ht":"backCap","ex":[["under","#332330"],["seaglass","#fff"],["belt","#fff"]],"coastal":true,"top":"tee","tank":true,"print":"pTide"}},
+  deeds: {"name":"Finn Vale","look":{"skin":"#894e34","shirt":"#335679","pants":"#16263d","hair":"#192833","ht":"backCap","ex":[["seaglass","#fff"],["belt","#fff"]],"coastal":true,"top":"tee","tank":true,"print":"pTide"}},
   coastRun: {"name":"Rae Shift","look":{"skin":"#d8a07a","shirt":"#f4cc22","pants":"#151923","hair":"#4d2731","ht":"bun","coastal":true,"top":"tee","print":"pBolt","face":"headD","ex":[["shades","#fff"]]}},
 
   borrow: { name: 'Dilly Crank', look: { skin: '#e0a878', shirt: '#7fa9b8', pants: '#2b3a55', hair: '#c9302a', ht: 'beanie', ex: [['apron', '#5a4a3c'], ['belt', '#fff']] } },
