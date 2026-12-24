@@ -4,7 +4,7 @@ export const RIDE = .3, DK = '#2a2d31', GL = '#1b2a33';
 // t: b brick, t tile, s slope, g glass, gs glass slope, hl/tl lamps, w wing, e engine, x booster, r pipe, sr/sb beacons, n neon
 // size w,l in studs (across, along), h in plates; corner x,y,z; c colour; d facing for slopes
 export const PART = (t, w, l, h, x, y, z, c, d = 0) => ({ t, w, l, h, x, y, z, c, d });
-const base = (a, c, W, L, o = {}) => { const p = (...q) => a.push(PART(...q)), zf = L - 4, zr = 1; p('t', W - 2, L, 1, 1, 0, 0, DK); p('b', W - 2, L - 2, 2, 1, 1, 1, o.core || c); p('b', 1, zf - zr - 3, 3, 0, 0, zr + 3, c); p('b', 1, zf - zr - 3, 3, W - 1, 0, zr + 3, c); p('b', W, 1, 3, 0, 0, L - 1, c); p('b', W, 1, 3, 0, 0, 0, c); p('t', W + .3, .5, 1, -.15, .2, L, DK); p('t', W + .3, .5, 1, -.15, .2, -.5, DK); p('t', W - 3, .22, 1.3, 1.5, 1.4, L, '#8a8f94'); p('hl', 1, .3, 1.3, .15, 1.45, L, '#fff'); p('hl', 1, .3, 1.3, W - 1.15, 1.45, L, '#fff'); p('tl', 1, .3, 1.2, .15, 1.5, -.3, '#ff2a1a'); p('tl', 1, .3, 1.2, W - 1.15, 1.5, -.3, '#ff2a1a'); p('t', 1.4, .12, .8, W / 2 - .7, 1.5, -.12, '#f4f1ea');
+export const base = (a, c, W, L, o = {}) => { const p = (...q) => a.push(PART(...q)), zf = L - 4, zr = 1; p('t', W - 2, L, 1, 1, 0, 0, DK); p('b', W - 2, L - 2, 2, 1, 1, 1, o.core || c); p('b', 1, zf - zr - 3, 3, 0, 0, zr + 3, c); p('b', 1, zf - zr - 3, 3, W - 1, 0, zr + 3, c); p('b', W, 1, 3, 0, 0, L - 1, c); p('b', W, 1, 3, 0, 0, 0, c); p('t', W + .3, .5, 1, -.15, .2, L, DK); p('t', W + .3, .5, 1, -.15, .2, -.5, DK); p('t', W - 3, .22, 1.3, 1.5, 1.4, L, '#8a8f94'); p('hl', 1, .3, 1.3, .15, 1.45, L, '#fff'); p('hl', 1, .3, 1.3, W - 1.15, 1.45, L, '#fff'); p('tl', 1, .3, 1.2, .15, 1.5, -.3, '#ff2a1a'); p('tl', 1, .3, 1.2, W - 1.15, 1.5, -.3, '#ff2a1a'); p('t', 1.4, .12, .8, W / 2 - .7, 1.5, -.12, '#f4f1ea');
   for (const s of [0, W - 1]) { p('t', 1, 3.1, .8, s, 2.5, zr - .05, o.arch || DK); p('t', 1, 3.1, .8, s, 2.5, zf - .05, o.arch || DK); } return p; };
 const deck = (p, W, z, l, y, h, c) => { const h2 = W / 2; p('b', h2, l, h, 0, y, z, c); p('b', h2, l, h, h2, y, z, c); };
 export const DESIGN = {
@@ -86,6 +86,17 @@ export function partGeo(g, q, ox, oy, oz, seg = 12, covered) {
   const w = q.w * S, l = q.l * S, h = q.h * PH, x = ox + q.x * S + w / 2, y = oy + q.y * PH + h / 2, z = oz + q.z * S + l / 2, hs = Math.abs(Math.sin(q.x * 12.9 + q.y * 78.2 + q.z * 37.7 + q.w * 3.1)) , e = .004 + hs * .014, c = q.c; // each brick is a hair different, so no two faces share a plane
   const studs = (col = c) => { const a = Math.floor(q.w), b = Math.floor(q.l); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const sx = q.x + (q.w - a) / 2 + i + .5, sz = q.z + (q.l - b) / 2 + j + .5; if (!covered || !covered(sx, sz, q.y + q.h, q)) g.stud(ox + sx * S, y + h / 2, oz + sz * S, col, seg); } };
   switch (q.t) {
+    case 'spare': {
+      const r = w / 2, back = z - l / 2;
+      g.cyl(x, y, back, r, l, 32, c, K.rubber, 'z', r, .035);
+      g.cyl(x, y, back - .012, r * .61, .024, 24, '#44494d', K.chrome, 'z');
+      g.cyl(x, y, back - .035, r * .25, .045, 16, DK, 0, 'z');
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        g.cyl(x + r * .42 * Math.cos(a), y + r * .42 * Math.sin(a), back - .023, .042, .018, 10, '#16181b', 0, 'z');
+      }
+      break;
+    }
     case 'b': g.box(x, y, z, w - e, h - .004, l - e, c); studs(); break;
     case 't': g.box(x, y, z, w - e, h - .003, l - e, c, 0, .014); break;
     case 's': g.slope(x, y, z, w - e, h - .004, l - e, c, 0, q.d, .16); break;
