@@ -86,10 +86,66 @@ function openGarage() { if (G.heat) return ui.toast('Lose the Watch first'); fre
 $('#crew').onclick = e => { const b = e.target.closest('button'); if (b) G.switchTo(+b.dataset.i); }; document.querySelectorAll('.vol').forEach(v => v.oninput = e => { au.setVol(+e.target.value); document.querySelectorAll('.vol').forEach(o => o.value = e.target.value); }); document.querySelectorAll('.qual').forEach(v => v.onchange = e => { document.querySelectorAll('.qual').forEach(o => o.value = e.target.value); G.auto = e.target.value === 'auto'; if (G.auto) level(lv); else { G.W.scale = 1; G.W.fit(); } if (!G.auto) G.W.setQuality(+e.target.value); e.target.blur(); });
 // touch: left thumb steers, right half looks, buttons act
 if (matchMedia('(pointer: coarse)').matches) { document.body.classList.add('touch'); const T = $('#touch'), base = $('#stick'), nub = $('#stick i'); let sid, lid, lx, ly; T.addEventListener('touchstart', e => { for (const t of e.changedTouches) { const b = t.target.closest('[data-k]'); if (b) { const k = b.dataset.k; if (k === 'phone') ph.toggle(); else if (k === 'use') G.use(); else if (k === 'fire' && G.P.car && G.P.car.rig) G.winch(); else if (k === 'fire' && G.P.car) G.first(); else if (k === 'gun') wheel(!G.wheeling); else if (k === 'use' && 0) 0; else if (k === 'skill') G.skillToggle(); else { G.fired = false; G.keys[k] = true; if (k === 'run' && G.cur === 3 && !G.P.car && !G.P.swim) G.keys.hook = true; } } else if (t.clientX < innerWidth * .45 && sid === undefined) { sid = t.identifier; base.style.left = t.clientX - 56 + 'px'; base.style.top = t.clientY - 56 + 'px'; base.x = t.clientX; base.y = t.clientY; } else if (lid === undefined) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } } e.preventDefault(); }, { passive: false }); T.addEventListener('touchmove', e => { for (const t of e.changedTouches) { if (t.identifier === sid) { let x = (t.clientX - base.x) / 50, y = (t.clientY - base.y) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } G.keys.jx = x; G.keys.jy = -y; G.keys.run = l > .92 || undefined; nub.style.transform = `translate(${x * 34}px,${y * 34}px)`; } else if (t.identifier === lid) { G.look((t.clientX - lx) * 2, (t.clientY - ly) * 2); lx = t.clientX; ly = t.clientY; } } e.preventDefault(); }, { passive: false }); const end = e => { for (const t of e.changedTouches) { const b = t.target.closest && t.target.closest('[data-k]'); if (b) { G.keys[b.dataset.k] = b.dataset.k === 'skill' ? G.keys.skill : false; G.fired = false; if (b.dataset.k === 'run') G.keys.hook = false; } if (t.identifier === sid) { sid = undefined; G.keys.jx = G.keys.jy = 0; G.keys.run = false; nub.style.transform = ''; } if (t.identifier === lid) lid = undefined; } }; T.addEventListener('touchend', end); T.addEventListener('touchcancel', end); }
-// Automatic graphics: aim for the screen's own refresh and give up resolution before looks. It remembers what this computer managed.
-const LV = [[2, 1], [2, .86], [1, .95], [1, .82], [1, .7], [0, .85], [0, .72]]; let lv = 1, bad = 0, good = 0, fail = {}, was = 0, capped = 0, sum = 0, sdt = 1 / 60, tq = null, gms = 0; try { const v = +localStorage.getItem('loose-bricks-gfx2'); if (v >= 1) lv = Math.min(4, v - 1); } catch { }
+// Pace the simulation and the renderer together. Preserve elapsed time when skipping refreshes.
+let frameLimit=30, frameId=0, nextFrame=0;
+try { if(localStorage.getItem('loose-bricks-fps')==='60') frameLimit=60; } catch {}
+function resetTiming(){
+  lastT=nextFrame=fpsT=fpsN=bad=good=gms=0;
+  frame.hold=performance.now()+2000;
+}
+function syncLimit(){
+  document.querySelectorAll('.frameRate').forEach(el=>el.value=String(frameLimit));
+}
+document.querySelectorAll('.frameRate').forEach(el=>el.onchange=()=>{
+  frameLimit=el.value==='60'?60:30;
+  try {localStorage.setItem('loose-bricks-fps',String(frameLimit));} catch {}
+  syncLimit(); resetTiming(); el.blur();
+  if(G?.auto) level(Math.max(frameLimit===30?2:0,lv));
+});
+syncLimit();
+function scheduleFrame(){
+  if(!document.hidden && !frameId) frameId=requestAnimationFrame(frame);
+}
+function watchVisibility(){
+  if(document.hidden){cancelAnimationFrame(frameId);frameId=0;}
+  resetTiming();
+  scheduleFrame();
+}
+function adapt(f,t){
+  if(!G.auto || paused || !document.hasFocus() || t<frame.hold || G.mode!=='play')return;
+  const budget=1000/frameLimit;
+  if(f<frameLimit*.88 || gms>budget*.81){
+    good=0;
+    if(++bad>=3 && lv<LV.length-1)level(lv+1);
+  } else {
+    bad=0;
+    const spare=f>frameLimit*.96 && gms>0 && gms<budget*.44;
+    if(!spare)good=0;
+    else if(++good>=16 && lv>(frameLimit===30?2:0))level(lv-1);
+  }
+}
+const LV = [[2, 1], [2, .86], [1, .95], [1, .82], [1, .7], [0, .85], [0, .72]]; let lv = frameLimit===30?2:1, bad = 0, good = 0, tq = null, gms = 0; try { const v = +localStorage.getItem('loose-bricks-gfx2'); if (v >= 1) lv = Math.max(frameLimit===30?2:0, Math.min(6, v - 1)); } catch { }
 function level(n) { lv = Math.max(0, Math.min(LV.length - 1, n)); bad = good = 0; const [q, s] = LV[lv]; frame.hold = performance.now() + 1500; G.W.scale = s; if (q !== G.W.quality) G.W.setQuality(q); else G.W.fit(); try { localStorage.setItem('loose-bricks-gfx2', lv + 1); } catch { } }
 function gpu(f) { const gl = G.W.renderer.getContext(); tq ??= { x: gl.getExtension('EXT_disjoint_timer_query_webgl2'), q: null }; if (!tq.x) return f(); if (tq.q) { if (gl.getQueryParameter(tq.q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(tq.x.GPU_DISJOINT_EXT)) gms = gms * .8 + gl.getQueryParameter(tq.q, gl.QUERY_RESULT) / 1e6 * .2; gl.deleteQuery(tq.q); tq.q = null; } return f(); } const q = gl.createQuery(); gl.beginQuery(tq.x.TIME_ELAPSED_EXT, q); f(); gl.endQuery(tq.x.TIME_ELAPSED_EXT); tq.q = q; }
-function frame(t) { requestAnimationFrame(frame); if (window.__stop) return; const raw = Math.min(.05, (t - lastT) / 1000 || .016), dt = sdt = raw > sdt * 1.9 || raw < sdt * .5 ? raw : sdt + (raw - sdt) * .12; fpsT += (t - lastT) || 16; lastT = t; fpsN++; if (fpsT > 1000) { const f = fpsN * 1000 / fpsT; fpsT = fpsN = 0; window.__fps = f; if (G.auto && document.hasFocus() && !paused && t - (frame.t0 ||= t) > 3000) { const want = capped ? capped * .88 : 53; if (t < (frame.hold || 0)) { sum = 0; } else if (was) { sum += f; if (++was.n >= 3) { const got = sum / 3; sum = 0; if (got < was.f * 1.1 && got < 53) { capped = Math.max(20, got); const b = was.lv; was = 0; level(b); } else was = 0; } } else if (f < want && !(gms > .1 && gms < 700 / Math.max(f, 30))) { good = 0; if (++bad >= 3) { fail[lv] = (fail[lv] || 0) + 1; const o = { lv, f, n: 0 }; if (lv < LV.length - 1) { level(lv + 1); was = o; } } } else { bad = 0; if (gms > .1 && gms < 8 && lv > 0 && (fail[lv - 1] || 0) < 2) { if (++good > 12 && !(G.P.car && Math.hypot(G.P.car.vx, G.P.car.vz) > 3)) level(lv - 1); } else good = 0; } } } G.W.resize(); if (gar && gar.on) return gar.frame(dt); if (show && show.on) return show.frame(dt); if (stage && stage.on) return stage.frame(dt); if (!paused || G.mode === 'menu') { G.step(G.wheeling ? dt * .12 : dt); if (G.mode !== 'menu') hud(); au.music(!!G.P.car && !paused); } gpu(() => G.W.render()); }
-async function boot() { const L = $('#load'), say = (t, p) => new Promise(r => { L.querySelector('span').textContent = t; L.querySelector('i').style.width = p + '%'; setTimeout(r, 30); }); try { await say('Sorting bricks', 25); try { await Promise.race([document.fonts.load('800 54px Rubik'), new Promise(r => setTimeout(r, 1500))]); } catch { } await say('Clicking the city together', 55); G = new Game(cv, ui); cm = new CityMap(G.city); cm.tile(false); cm.tile(true); ph = new Phone(G, ui); window.JL = JOBS; window.__g = { get ph() { return ph; }, get stage() { return stage; }, get cm() { return cm; }, view, drawBig, menu, G, ui, frame: () => gar && gar.on ? gar.frame(.016) : show && show.on ? show.frame(.016) : stage && stage.on ? stage.frame(.016) : (G.step(.016), G.mode !== 'menu' && hud(), G.W.render()), get gar() { return gar; }, openGarage, hud }; await say('Building every car', 70); { let n = 0, t = performance.now(); for (const _ of G.warm()) { n++; if (performance.now() - t > 60) { await say('Building every car', 70 + Math.min(14, n / 6)); t = performance.now(); } } } await say('Parking the cars', 84); await Promise.race([G.gridReady, new Promise(r=>setTimeout(r,5000))]); await say('Polishing the plastic', 85); { let n = 0; const N = 6; for (const _ of G.W.prime(() => { G.step(1 / 60); G.city.tick(1, G.W.hour > 18 ? 1 : 0); })) { n++; await say('Polishing the plastic', 85 + n / N * 13); } } if (G.auto && !matchMedia('(pointer: coarse)').matches) level(lv); menu(true); addEventListener('visibilitychange', () => { au.suspend(document.hidden); if (document.hidden && G.mode === 'play' && $('#garage').hidden && $('#shop').hidden) menu(true); }); document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === cv) document.body.classList.add('plock'); else if (document.body.classList.contains('plock')) { document.body.classList.remove('plock'); if (G.mode === 'play' && !G.phoneUp && $('#garage').hidden && $('#shop').hidden && document.hasFocus()) menu(true); } }); requestAnimationFrame(frame); await say('Ready', 100); L.remove(); } catch (e) { console.error(e); L.querySelector('span').textContent = 'This browser could not start the 3D view. Try it on a computer with WebGL 2 switched on.'; } }
+function frame(t) {
+  frameId=0;
+  if(document.hidden) return;
+  scheduleFrame();
+  if(window.__stop)return;
+  const panel=gar?.on || show?.on || stage?.on;
+  if(paused && G.mode!=='menu' && !panel) {lastT=nextFrame=0; return;}
+  const rate=!panel && G.mode==='menu'?15:frameLimit;
+  const interval=1000/rate;
+  if(t+.6<nextFrame)return;
+  nextFrame=(!nextFrame || t-nextFrame>=interval) ? t+interval : nextFrame+interval;
+  const elapsed=lastT?t-lastT:interval;
+  const dt=Math.min(.05,elapsed/1000);
+  lastT=t;
+  fpsT+=elapsed;fpsN++;
+  if(fpsT>=1000){
+    window.__fps=fpsN*1000/fpsT;fpsT=fpsN=0;
+    if(!panel)adapt(window.__fps,t);
+  }
+  G.W.resize(); if (gar && gar.on) return gar.frame(dt); if (show && show.on) return show.frame(dt); if (stage && stage.on) return stage.frame(dt); if (!paused || G.mode === 'menu') { G.step(G.wheeling ? dt * .12 : dt); if (G.mode !== 'menu') hud(); au.music(!!G.P.car && !paused); } gpu(() => G.W.render()); }
+async function boot() { const L = $('#load'), say = (t, p) => new Promise(r => { L.querySelector('span').textContent = t; L.querySelector('i').style.width = p + '%'; setTimeout(r, 30); }); try { await say('Sorting bricks', 25); try { await Promise.race([document.fonts.load('800 54px Rubik'), new Promise(r => setTimeout(r, 1500))]); } catch { } await say('Clicking the city together', 55); G = new Game(cv, ui); if (G.auto) level(lv); cm = new CityMap(G.city); cm.tile(false); cm.tile(true); ph = new Phone(G, ui); window.JL = JOBS; window.__g = { get ph() { return ph; }, get stage() { return stage; }, get cm() { return cm; }, view, drawBig, menu, G, ui, frame: () => gar && gar.on ? gar.frame(.016) : show && show.on ? show.frame(.016) : stage && stage.on ? stage.frame(.016) : (G.step(.016), G.mode !== 'menu' && hud(), G.W.render()), get gar() { return gar; }, openGarage, hud }; await say('Building every car', 70); { let n = 0, t = performance.now(); for (const _ of G.warm()) { n++; if (performance.now() - t > 60) { await say('Building every car', 70 + Math.min(14, n / 6)); t = performance.now(); } } } await say('Parking the cars', 84); await Promise.race([G.gridReady, new Promise(r=>setTimeout(r,5000))]); await say('Polishing the plastic', 85); { let n = 0; const N = 2; for (const _ of G.W.prime(() => { G.step(1 / 60); G.city.tick(1, G.W.hour > 18 ? 1 : 0); })) { n++; await say('Polishing the plastic', 85 + n / N * 13); } } if (G.auto) level(lv); menu(true); document.addEventListener('visibilitychange', () => { watchVisibility(); au.suspend(document.hidden); if (document.hidden && G.mode === 'play' && $('#garage').hidden && $('#shop').hidden) menu(true); }); document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === cv) document.body.classList.add('plock'); else if (document.body.classList.contains('plock')) { document.body.classList.remove('plock'); if (G.mode === 'play' && !G.phoneUp && $('#garage').hidden && $('#shop').hidden && document.hasFocus()) menu(true); } }); scheduleFrame(); await say('Ready', 100); L.remove(); } catch (e) { console.error(e); L.querySelector('span').textContent = 'This browser could not start the 3D view. Try it on a computer with WebGL 2 switched on.'; } }
 boot();
