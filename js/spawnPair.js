@@ -1,15 +1,7 @@
 import { THREE, mat, PH } from './core.js';
 import { DESIGN } from './cars.js';
 
-import chiron from './vehicles/chiron.js';
-import defender from './vehicles/defender.js';
-import aston from './vehicles/aston.js';
-import bmw from './vehicles/bmw.js';
-import ferrari from './vehicles/ferrari.js';
-import lamborghini from './vehicles/lamborghini.js';
-import mclaren from './vehicles/mclaren.js';
-import haas from './vehicles/haas.js';
-const packed={chiron, defender, aston, bmw, ferrari, lamborghini, mclaren, haas};
+import previews from './vehicles/silhouettes.js';
 
 // [asset, display name, handling, paint, length, width, seat height, seat scale, x, z]
 // Keep the two original bays and leave the central aisle and east ramp clear.
@@ -72,8 +64,9 @@ function build(vertices, faces, palette, body) {
   return {geo,rng};
 }
 
-async function readModel(id,length) {
-  const bytes=Uint8Array.from(atob(packed[id]),c=>c.charCodeAt(0));
+async function readModel(id,length,full=false) {
+  const packed = full ? (await import(`./vehicles/${id}.js`)).default : previews[id];
+  const bytes=Uint8Array.from(atob(packed),c=>c.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const data=new Uint8Array(await new Response(stream).arrayBuffer());
   let offset=0;
@@ -84,7 +77,7 @@ async function readModel(id,length) {
     return n;
   }
   function delta(){const n=uint();return (n>>>1)^-(n&1);}
-  const old=legacy[id];
+  const old=full && legacy[id];
   const palette=Array.from({length:old?byte():uint()},()=>{
     const color=new THREE.Color(byte()/255,byte()/255,byte()/255).convertSRGBToLinear();
     if(id==='lamborghini' && color.r>.79 && color.g===color.r && color.b===color.r && color.r<.83) color.set('#aed831');
@@ -115,6 +108,7 @@ async function fit(c,id) {
   const {meshes,axles}=await readModel(id,c.L);
   if (c.dead || c.own) {for(const m of meshes)m.geo.dispose();return;}
   c.stock={geo:c.m.geometry,rng:c.rng};
+  c.preview=meshes; c.assetId=id;
   c.body=meshes[0];
   c.axles=axles.map((origin,i)=>{
     const wheel=new THREE.Mesh(meshes[i+1].geo,mat);
@@ -124,6 +118,43 @@ async function fit(c,id) {
     return wheel;
   });
   setDetail(c,true);
+}
+
+// Fetch at most two nearby models at once, only after the player leaves the menu.
+let inFlight=0;
+function release(meshes) { if(meshes) for(const m of meshes) m.geo.dispose(); }
+export function disposeGridCar(c) {
+  release(c.preview);
+  release(c.full);
+  c.stock?.geo.dispose();
+}
+export function updateGridCar(c,distance,playing) {
+  if (!c.preview || c.dead) return;
+  const nearby=c.driver || distance < (c.body===c.full?.[0] ? 14 : 10);
+  if (playing && nearby && !c.own && !c.full && !c.failed && !c.loading && inFlight<2 && !document.hidden) {
+    inFlight++;
+    c.loading=true;
+    readModel(c.assetId,c.L,true).then(({meshes})=>{
+      if(c.dead || c.own) release(meshes);
+      else c.full=meshes;
+    }).catch(e=>{ c.failed=true; console.warn(c.starter,e); })
+      .finally(()=>{inFlight--; c.loading=false;});
+  }
+  // Damage ranges refer to one specific vertex array. Never switch a damaged body.
+  if (!c.own) {
+    const meshes=nearby && c.full ? c.full : c.preview;
+    if(c.body!==meshes[0]){
+      c.body=meshes[0];
+      c.axles.forEach((w,i)=>w.geometry=meshes[i+1].geo);
+      if(c.hi){ c.m.geometry=c.body.geo; c.rng=c.body.rng; }
+    }
+    if(distance>65 && c.full && c.body!==c.full[0]) {
+      release(c.full);
+      c.full=null;
+    }
+  }
+  const shadow=distance<16 || !!c.driver;
+  for (const wheel of c.axles) wheel.castShadow=shadow;
 }
 
 export function setDetail(c,near) {
