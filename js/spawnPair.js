@@ -7,7 +7,7 @@ const previews={...originals,...additions};
 
 // Final fields are a garage offset pair or a target city location [x,z].
 const lineup = [
-  ['chiron','Bugatti Chiron','sports','#119edc',5.6,2.55,.47,.52,-4,5.6],
+  ['corvette','Chevrolet Corvette Stingray','sports','#ffc514',5.35,2.82,.46,.53,-4,5.6],
   ['aston','Aston Martin Valkyrie','arclite','#009885',5.55,2.48,.42,.53,[96,-32]],
   ['bmw','BMW M4 GT3 EVO','muscle','#ebeff2',5.65,2.5,.56,.61,[-160,-96]],
   ['ferrari','Ferrari FXX K','ferrin','#dd210e',5.65,2.58,.49,.55,4,5.6],
@@ -16,10 +16,7 @@ const lineup = [
   ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,[-286,160]],
   ['bulldozer','Mini Bulldozer','badger','#f8b820',4.25,2.91,1.18,.63,[-227,-227]],
 ];
-const legacy = {
-  chiron:[[.18676,.07217,-.31839],[-.18676,.07217,-.31839],[-.1881,.07589,.26183],[.1881,.07589,.26184]],
-  defender:[[-.22508,.09258,.27181],[.18874,.09258,.27234],[.18875,.09349,-.25503],[-.18875,.09349,-.25503]]
-};
+
 
 // Partition whole triangles into local damage sections. Each section owns
 // contiguous vertices so the game's existing shed() never tears adjacent panels.
@@ -71,34 +68,35 @@ async function readModel(id,length,full=false) {
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const data=new Uint8Array(await new Response(stream).arrayBuffer());
   let offset=0;
-  const byte=()=>data[offset++], word=()=>byte()+byte()*256;
+  const byte=()=>data[offset++];
   function uint(){
     let n=0,b,scale=1;
     do { b=byte(); n+=(b&127)*scale; scale*=128; } while(b&128);
     return n;
   }
   function delta(){const n=uint();return (n>>>1)^-(n&1);}
-  const old=full && legacy[id];
-  const palette=Array.from({length:old?byte():uint()},()=>{
+  
+  const palette=Array.from({length:uint()},()=>{
     const color=new THREE.Color(byte()/255,byte()/255,byte()/255).convertSRGBToLinear();
+    if(id==='corvette' && color.getHex()===0xf8b80c) color.set('#ffca12');
     if(id==='lamborghini' && color.r>.79 && color.g===color.r && color.b===color.r && color.r<.83) color.set('#aed831');
     return [color.r*65535,color.g*65535,color.b*65535,'#'+color.getHexString()];
   });
-  const axles=old || Array.from({length:4},()=>[delta()/2048,delta()/2048,delta()/2048]);
+  const axles=Array.from({length:4},()=>[delta()/2048,delta()/2048,delta()/2048]);
   const meshes=[[0,0,0],...axles].map((origin,part)=>{
-    const n=old?word():uint(), m=old?word()+byte()*65536:uint();
+    const n=uint(), m=uint();
     const vertices=new Float32Array(n*3), faces=new Uint32Array(m*4);
     const xyz=[0,0,0];
     for(let j=0;j<vertices.length;j++){
       const axis=j%3;
-      const q=old ? (byte()-(axis===1?3:128))/130 : (xyz[axis]+=delta())/2048;
+      const q=(xyz[axis]+=delta())/2048;
       // Preview wheels are already axle-local. Only full meshes use car coordinates.
       vertices[j]=(full ? q-origin[axis] : q)*length;
     }
     let index=0;
     for(let j=0;j<faces.length;j+=4){
-      for(let k=0;k<3;k++) faces[j+k]=old?word():(index+=delta());
-      faces[j+3]=old?byte():uint();
+      for(let k=0;k<3;k++) faces[j+k]=(index+=delta());
+      faces[j+3]=uint();
     }
     return build(vertices,faces,palette,!part);
   });
@@ -132,8 +130,10 @@ export function disposeGridCar(c) {
 }
 export function updateGridCar(c,distance,playing) {
   if (!c.preview || c.dead) return;
-  const nearby=c.driver || distance < (c.body===c.full?.[0] ? 14 : 10);
-  if (playing && nearby && !c.own && !c.full && !c.failed && !c.loading && inFlight<2 && !document.hidden) {
+  // Stream ahead of the changeover and keep the mesh through small camera movements.
+  const nearby=c.driver || distance < (c.body===c.full?.[0] ? 46 : 36);
+  const preload=c.driver || distance<48;
+  if (playing && preload && !c.own && !c.full && !c.failed && !c.loading && inFlight<2 && !document.hidden) {
     inFlight++;
     c.loading=true;
     readModel(c.assetId,c.L,true).then(({meshes})=>{
@@ -150,7 +150,7 @@ export function updateGridCar(c,distance,playing) {
       c.axles.forEach((w,i)=>w.geometry=meshes[i+1].geo);
       if(c.hi){ c.m.geometry=c.body.geo; c.rng=c.body.rng; }
     }
-    if(distance>65 && c.full && c.body!==c.full[0]) {
+    if(distance>95 && c.full && c.body!==c.full[0]) {
       release(c.full);
       c.full=null;
     }
@@ -180,7 +180,10 @@ function addModel(game,row,spot,ai=null) {
     design,col,y:spot.y,ai,set:{keep:!ai,starter:name,assetId:id,trafficModel:!!ai}
   });
   car.L=length;car.W=width;
-  car.sit={x:id==='haas'||id==='bulldozer'?0:.43,y,z:id==='bulldozer'?-.8:id==='chiron'?-.22:0,k};
+  if(id==='haas'){
+    Object.assign(car.spec,{top:300/3.6,acc:21,brk:1.65,grip:10.4,limiter:true});
+  }
+  car.sit={x:id==='haas'||id==='bulldozer'?0:.43,y,z:id==='bulldozer'?-.8:id==='corvette'?-.18:0,k};
   car.modelReady=fit(car,id).catch(error=>console.warn(name,error));
   return car;
 }
@@ -205,7 +208,9 @@ export function spawnPair(game,garage) {
   for(const row of lineup){
     const [,,,,,,,,dx,dz]=row;
     let spot;
-    if(dz!==undefined)spot={x:garage.x+dx,z:garage.z+dz,h:0,y:PH+.06};
+    if(row[0]==='haas' && game.city.height){
+      spot={x:-332,z:-850,h:Math.PI,y:game.city.height(-332,-850)};
+    }else if(dz!==undefined)spot={x:garage.x+dx,z:garage.z+dz,h:0,y:PH+.06};
     else {
       // Prefer a different lot for each model, then a separate bay in a shared lot.
       const target={x:dx[0],z:dx[1]};
