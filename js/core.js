@@ -6,6 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Light } from './light.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 export { THREE };
 
@@ -14,7 +15,7 @@ export const S = 0.4, BH = 0.48, PH = 0.16;
 // Surface kinds understood by the shader
 export const K = { plastic: 0, wall: 1, studs: 2, road: 3, window: 4, chrome: 5, head: 6, tail: 7, rubber: 8, neon: 9,
   sirR: 10, sirB: 11, nsR: 12, nsA: 13, nsG: 14, ewR: 15, ewA: 16, ewG: 17, water: 18, raw: 19, glass: 20, sand: 21, tile: 22, glow: 23, far: 24 };
-export const U = { uTime: { value: 0 }, uNight: { value: 0 }, uHeat: { value: 0 }, uSig: { value: 14 }, uSig2: { value: 15 }, uSnow: { value: .7 }, tRef: { value: null }, uRefM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uWet: { value: 1 }, uDeep: { value: new THREE.Color('#0d4a68') } };
+export const U = { uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunL: { value: new THREE.Color() }, uCloud: { value: 0 }, uTime: { value: 0 }, uNight: { value: 0 }, uHeat: { value: 0 }, uSig: { value: 14 }, uSig2: { value: 15 }, uSnow: { value: .7 }, tRef: { value: null }, uRefM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uWet: { value: 1 }, uDeep: { value: new THREE.Color('#0d4a68') } };
 export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -122,7 +123,7 @@ mat.onBeforeCompile = sh => {
     #endif
     vWP = (modelMatrix * q).xyz; vWN = mat3(modelMatrix) * nn; vK = aK; vLP = position; vRaw = color; }`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-    flat varying float vK; varying vec3 vWP, vWN, vLP, vRaw; uniform float uTime, uNight, uHeat, uSig, uSig2, uSnow, uRef, uWet; uniform sampler2D tRef; uniform mat4 uRefM; uniform vec3 uDeep; float gWet = 0.; vec3 gN = vec3(0., 1., 0.);
+    flat varying float vK; varying vec3 vWP, vWN, vLP, vRaw; uniform float uTime, uNight, uHeat, uSig, uSig2, uSnow, uRef, uWet; uniform sampler2D tRef; uniform mat4 uRefM; uniform vec3 uDeep, uSunD, uSunL; uniform float uCloud; float gWet = 0.; vec3 gN = vec3(0., 1., 0.);
     float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
   .replace('#include <normal_fragment_maps>', `
@@ -197,7 +198,10 @@ mat.onBeforeCompile = sh => {
       if (k == 18) { vec2 o = gN.xz * vec2(.05, .16) * clamp(26. / d, .18, 1.); for (int i = 0; i < 3; i++) r += textureLod(tRef, clamp(uv + o * (.55 + float(i) * .45), .002, .998), 1.4).rgb; r /= 3.;
         float F = .06 + .94 * pow(1. - clamp(dot(V, normalize(vec3(gN.x * .5, 1., gN.z * .5))), 0., 1.), 4.2); vec3 L = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; outgoingLight = mix(uDeep * (.25 + dot(L, vec3(.8))), r, clamp(F, 0., .93)) + reflectedLight.directSpecular * .8; }
       else { float j = h21(gl_FragCoord.xy) - .5; vec2 o = (gN.xz - vec2(0.)) * .05; for (int i = 0; i < 4; i++) r += textureLod(tRef, clamp(uv + o + vec2(0., (float(i) - 1.5 + j) * .02), .002, .998), 2.2).rgb; r /= 4.; float F = .13 + .87 * pow(1. - clamp(V.y, 0., 1.), 4.); outgoingLight = mix(outgoingLight, r * 1.05, clamp(F * gWet * 1.15, 0., .8)); } } }
-    #include <opaque_fragment>`);
+    { int k = int(vK + .5); vec3 V = normalize(cameraPosition - vWP); float nv = clamp(dot(gN, V), 0., 1.), back = clamp(dot(-V, uSunD) * .6 + .4, 0., 1.); if (k != 18 && k != 23) outgoingLight += uSunL * (diffuseColor.rgb * .8 + .08) * pow(1. - nv, 3.) * back * back * .34;
+      if (uCloud > .01) { float cs = smoothstep(.42, .72, vn(vWP.xz * .0075 + uTime * vec2(.016, .009)) * .75 + vn(vWP.xz * .021 + uTime * .02) * .25); outgoingLight -= (reflectedLight.directDiffuse + reflectedLight.directSpecular) * cs * uCloud; } }
+    #include <opaque_fragment>
+    { int k = int(vK + .5); gl_FragColor.a = (k == 18 || k == 23 || gWet > .05) ? 1. : 1. - .9 * smoothstep(.5, .14, roughnessFactor); }`);
 };
 
 export const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .26, metalness: 0 }); snowMat.defines = { ...snowMat.defines, SNOW: 1 }; snowMat.onBeforeCompile = mat.onBeforeCompile;
@@ -254,7 +258,7 @@ export class World {
     const sc = this.isNight ? new THREE.Color('#8fb0ff') : new THREE.Color('#ffefd2').lerp(new THREE.Color('#ffa662'), dusk * .8);
     skyU.uSunC.value.copy(sc).multiplyScalar(this.isNight ? .25 : 1.4); skyU.uGr.value.copy(skyU.uHor.value).multiply(new THREE.Color(.5, .46, .4));
     this.sun.color.copy(sc); this.sun.intensity = this.isNight ? 1.5 * clamp(night * 1.4, 0, 1) : 5. * clamp(el * 7, 0, 1); U.uNight.value = night; { const on = night > .02; if (this.lampsOn !== on) { this.lampsOn = on; this.lamps.forEach(l => l.visible = on); this.beam.visible = on; } }
-    this.scene.fog.color.copy(skyU.uHor.value).lerp(skyU.uTop.value, .3); this.scene.environmentIntensity = lerp(1.05, 1.95, night); U.uDeep.value.set('#0a5a7a').lerp(new THREE.Color('#1b3a66'), dusk).lerp(new THREE.Color('#0a1d3f'), night); if (this.lens) { const L = this.lens.uniforms; L.dusk.value = dusk * day; L.night.value = night; }
+    this.scene.fog.color.copy(skyU.uHor.value).lerp(skyU.uTop.value, .3); this.scene.environmentIntensity = lerp(.98, 1.95, night); this.air = lerp(lerp(.26, 1.2, dusk), .7, night); U.uSunD.value.copy(sun); U.uSunL.value.copy(sc).multiplyScalar(this.sun.intensity * .5); U.uCloud.value = .42 * day * (1 - night) * (1 - dusk * .6); U.uDeep.value.set('#0a5a7a').lerp(new THREE.Color('#1b3a66'), dusk).lerp(new THREE.Color('#0a1d3f'), night); if (this.lens) { const L = this.lens.uniforms; L.dusk.value = dusk * day; L.night.value = night; }
     if (force) { const old = this.envRT; this.envRT = this.pm.fromScene(this.envScene, .02); this.scene.environment = this.envRT.texture; if (this.onEnv) this.onEnv(this.envRT.texture); if (old) old.dispose(); }
   }
   makeMoon() { // a full moon built out of plates, studs towards us
@@ -289,15 +293,16 @@ export class World {
     const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(W, H) }), C = this.comp = new EffectComposer(this.renderer, rt); C.renderTarget2.depthTexture = new THREE.DepthTexture(W, H); /* a cloned depth texture shares its storage with the first */ C.setPixelRatio(1); C.setSize(W, H);
     this.rp = new RenderPass(this.scene, this.camera); C.addPass(this.rp); this.passes = [this.rp];
     if (q) { const g = this.ao = new GTAOPass(this.scene, this.camera, W, H); g.output = GTAOPass.OUTPUT.Default; g.blendIntensity = .95;
-      g.updateGtaoMaterial({ radius: .55, distanceExponent: 1.5, thickness: 1, scale: 1.25, samples: 12, distanceFallOff: 1, screenSpaceRadius: false }); g.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 12 });
+      g.updateGtaoMaterial({ radius: .55, distanceExponent: 1.5, thickness: 1, scale: 1.25, samples: q > 1 ? 12 : 8, distanceFallOff: 1, screenSpaceRadius: false }); g.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 12 });
       { g._renderGBuffer = false; for (const m of [g.gtaoMaterial, g.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.uniforms.tNormal.value = null; m.needsUpdate = true; } const gr = g.render.bind(g); g.render = (r, w, rd, a, b) => { g.gtaoMaterial.uniforms.tDepth.value = g.pdMaterial.uniforms.tDepth.value = rd.depthTexture; gr(r, w, rd, a, b); }; } const ss = g.setSize.bind(g); g.setSize = (w, h) => ss(Math.ceil(w / 2), Math.ceil(h / 2)); const o = g.overrideVisibility.bind(g); g.overrideVisibility = () => { o(); g.scene.traverse(m => { if (m.userData.noAO) m.visible = false; }); }; C.addPass(g); this.passes.push(g); } else this.ao = null;
+    this.light = null; if (q) { const l = this.light = new Light(W, H, q > 1); C.addPass(l); this.passes.push(l); }
     { const f = this.dof = new Focus(W, H, !!q); f.enabled = false; C.addPass(f); this.passes.push(f); }
-    if (q) { const b = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), .34, .62, 1.02); C.addPass(b); this.passes.push(b); }
+    if (q) { const b = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), .4, .68, 1.); C.addPass(b); this.passes.push(b); }
     const o = new OutputPass(); C.addPass(o); this.passes.push(o);
-    this.lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, amt: { value: q ? 1 : 0 }, hurt: { value: 0 }, rush: { value: 0 }, time: { value: 0 }, dusk: { value: 0 }, night: { value: 0 }, sunP: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform vec2 px; uniform float amt, hurt, rush, time, dusk, night; uniform vec3 sunP, sunC; void main(){ vec4 c = texture2D(tDiffuse, u); float e = pow(abs(u.y - .47) * 1.9, 3.6) * amt * .34;
+    this.lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) }, amt: { value: q ? 1 : 0 }, hurt: { value: 0 }, rush: { value: 0 }, time: { value: 0 }, dusk: { value: 0 }, night: { value: 0 }, sunP: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() } }, vertexShader: `varying vec2 u; varying float seen; uniform sampler2D tDiffuse; uniform vec3 sunP; uniform vec2 px; void main(){ u = uv; seen = 0.; if (sunP.z > .01 && min(min(sunP.x, sunP.y), min(1. - sunP.x, 1. - sunP.y)) > 0.) for (int i = 0; i < 9; i++) { vec2 o = vec2(float(i % 3) - 1., float(i / 3) - 1.) * px * 5.; seen += smoothstep(.9, 1., dot(textureLod(tDiffuse, sunP.xy + o, 0.).rgb, vec3(.4, .45, .15))) / 9.; } seen *= sunP.z; gl_Position = vec4(position.xy, 0., 1.); }`,
+      fragmentShader: `varying vec2 u; varying float seen; uniform sampler2D tDiffuse; uniform vec2 px; uniform float amt, hurt, rush, time, dusk, night; uniform vec3 sunP, sunC; void main(){ vec4 c = texture2D(tDiffuse, u); float e = pow(abs(u.y - .47) * 1.9, 3.6) * amt * .34;
         if (e > .05) { vec3 s = c.rgb; float w = 1.; for (int i = 0; i < 9; i++){ float a = float(i) * 2.4, r = sqrt(float(i) + .5) * e * 1.7 * (1. / px.y / 900.); s += texture2D(tDiffuse, u + vec2(cos(a), sin(a)) * r * px).rgb; w += 1.; } c.rgb = s / w; }
-        vec2 q = u - .5; float v = dot(q, q); if (amt > .5) { float k = (.003 + rush * .03) * smoothstep(.03, .4, v); if (rush > .02) { vec3 s = c.rgb; for (int i = 1; i < 9; i++) s += texture2D(tDiffuse, u - q * k * float(i) * .55).rgb; c.rgb = mix(c.rgb, s / 9., smoothstep(.02, .12, v)); } vec2 o = q * v * .007; c.r = mix(c.r, texture2D(tDiffuse, u - q * k * 1.5 + o).r, .6 * smoothstep(.05, .3, v)); c.b = mix(c.b, texture2D(tDiffuse, u - q * k * 1.5 - o).b, .6 * smoothstep(.05, .3, v)); } if (sunP.z > .01 && amt > .5) { vec2 s = (sunP.xy - u) / 14.; vec2 p = u + s * (fract(sin(dot(u, vec2(12.99, 78.23))) * 43758.5) - .5); float a = 0., w = 1.; for (int i = 0; i < 14; i++) { p += s; vec3 t = texture2D(tDiffuse, clamp(p, .001, .999)).rgb; a += smoothstep(.72, 1., dot(t, vec3(.4, .45, .15))) * w; w *= .918; } c.rgb += sunC * a * sunP.z * .039; }
+        vec2 q = u - .5; float v = dot(q, q); if (amt > .5) { float k = (.003 + rush * .03) * smoothstep(.03, .4, v); if (rush > .02) { vec3 s = c.rgb; for (int i = 1; i < 9; i++) s += texture2D(tDiffuse, u - q * k * float(i) * .55).rgb; c.rgb = mix(c.rgb, s / 9., smoothstep(.02, .12, v)); } vec2 o = q * v * .007; c.r = mix(c.r, texture2D(tDiffuse, u - q * k * 1.5 + o).r, .6 * smoothstep(.05, .3, v)); c.b = mix(c.b, texture2D(tDiffuse, u - q * k * 1.5 - o).b, .6 * smoothstep(.05, .3, v)); } if (seen > .004 && amt > .5) { vec2 as = vec2(px.y / px.x, 1.), p = (u - sunP.xy) * as; vec3 f = sunC * exp(-abs(p.y) * 190.) * exp(-abs(p.x) * 2.6) * .22 + sunC * .035 / (.06 + dot(p, p) * 14.); vec2 ax = (vec2(.5) - sunP.xy) * as; for (int i = 0; i < 4; i++) { float fi = float(i), t = .55 + fi * .47, R = .035 + .03 * mod(fi * 2., 3.), l = length(p - ax * t); f += vec3(.5 + .5 * sin(fi * 2.1), .55, .5 + .5 * cos(fi * 1.7)) * smoothstep(R, R * .82, l) * (.35 + .65 * smoothstep(R * .4, R, l)) * .035; } c.rgb += f * seen; }
         float lum = dot(c.rgb, vec3(.3, .55, .15)); vec3 sh = mix(vec3(.93, .97, 1.09), vec3(.95, .92, 1.1), dusk), hi = mix(vec3(1.03, 1.005, .95), vec3(1.05, 1., .93), dusk); c.rgb *= mix(sh, hi, smoothstep(.08, .62, lum)); c.rgb = mix(vec3(dot(c.rgb, vec3(.3, .55, .15))), c.rgb, mix(1.16, 1.06, dusk)); c.rgb = clamp(c.rgb, 0., 1.); c.rgb = mix(c.rgb, smoothstep(0., 1., c.rgb), .34); c.rgb += (fract(sin(dot(u * 917. + time, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .018; c.rgb *= 1. - v * .36; c.rgb = mix(c.rgb, vec3(.75, .05, .04), clamp(hurt * v * 2.4, 0., .8)); gl_FragColor = c; }` });
     C.addPass(this.lens); this.passes.push(this.lens);
     const V = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', un = () => ({ tDiffuse: { value: null }, px: { value: new THREE.Vector2(1 / W, 1 / H) } });
@@ -332,5 +337,5 @@ export class World {
     const now=performance.now();
     const refresh=this.priming || scene!==this.shadowScene || !this.sun.shadow.map || now-this.shadowAt>=[65,48,32][this.quality];
     this.renderer.shadowMap.needsUpdate=refresh;
-    if(refresh){this.shadowAt=now;this.shadowScene=scene;} this.rp.scene = scene; this.rp.camera = cam; { const f = this.dof, k = scene === this.scene ? this.focusK || 0 : 0; f.enabled = k > .02 || !!this.priming; f.u.amt.value = Math.max(.001, k); f.u.at.value = this.focusAt || 4; f.u.nf.value.set(cam.near, cam.far); } if (this.ao) { this.ao.scene = scene; this.ao.camera = cam; } this.comp.render(); }
+    if(refresh){this.shadowAt=now;this.shadowScene=scene;} this.rp.scene = scene; this.rp.camera = cam; { const f = this.dof, k = scene === this.scene ? this.focusK || 0 : 0; f.enabled = k > .02 || !!this.priming; f.u.amt.value = Math.max(.001, k); f.u.at.value = this.focusAt || 4; f.u.nf.value.set(cam.near, cam.far); } if (this.ao) { this.ao.scene = scene; this.ao.camera = cam; } if (this.light) { this.light.enabled = scene === this.scene && cam === this.camera; if (this.light.enabled) this.light.aim(this, cam); } this.comp.render(); }
 }
