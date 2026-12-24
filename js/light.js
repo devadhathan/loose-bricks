@@ -6,7 +6,7 @@ const V = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 
 const quad = (uniforms, fragmentShader, defines = {}, more = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, defines, vertexShader: V, fragmentShader, depthTest: false, depthWrite: false, ...more }));
 const val = v => ({ value: v });
 export class Light extends Pass {
-  constructor(W, H, best) { super(); this.needsSwap = false; this.best = best; const rt = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); this.a = rt(); this.b = rt();
+  constructor(W, H, best, src) { super(); this.src = src; this.needsSwap = false; this.best = best; const rt = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); this.a = rt(); this.b = rt();
     const nf = val(new THREE.Vector2()), hp = val(new THREE.Vector2()), tD = val(null);
     const U = this.u = { tC: val(null), tG: val(null), tD, tS: val(null), nf, hp, P: val(new THREE.Matrix4()), Pi: val(new THREE.Matrix4()), M: val(new THREE.Matrix4()), S: val(new THREE.Matrix4()), sun: val(new THREE.Vector3()), sunC: val(new THREE.Color()), air: val(1), hasS: val(0), lp: val([0, 1, 2, 3].map(() => new THREE.Vector3())), lc: val([0, 1, 2, 3].map(() => new THREE.Color())), lampK: val(0) };
     const Z = 'float Z(float d){ d = d * 2. - 1.; return 2. * nf.x * nf.y / (nf.y + nf.x - d * (nf.y - nf.x)); }';
@@ -39,4 +39,4 @@ export class Light extends Pass {
   dispose() { this.a.dispose(); this.b.dispose(); for (const q of [this.q1, this.q2, this.q3]) { q.material.dispose(); q.dispose(); } }
   // Everything it needs to know about the camera, the sun and the lamps
   aim(world, cam) { const u = this.u, s = world.sun, m = s.shadow.map; u.nf.value.set(cam.near, cam.far); u.P.value.copy(cam.projectionMatrix); u.Pi.value.copy(cam.projectionMatrixInverse); u.M.value.copy(cam.matrixWorld); u.S.value.copy(s.shadow.matrix); u.tS.value = m ? m.texture : null; u.hasS.value = m ? 1 : 0; u.sun.value.copy(world.sunDir); u.sunC.value.copy(s.color).multiplyScalar(s.intensity * .2); u.air.value = world.air; world.lamps.forEach((l, i) => { u.lp.value[i].copy(l.position); u.lc.value[i].copy(l.color).multiplyScalar(l.visible ? l.intensity : 0); }); u.lampK.value = world.lampsOn ? 1 : 0; }
-  render(r, w, rd) { const u = this.u, ac = r.autoClear; u.tC.value = rd.texture; u.tG.value = w.texture; u.tD.value = w.depthTexture; r.autoClear = false; r.setRenderTarget(this.a); this.q1.render(r); r.setRenderTarget(this.b); this.q2.render(r); r.setRenderTarget(rd); this.q3.render(r); r.autoClear = ac; } }
+  render(r, w, rd) { const u = this.u, ac = r.autoClear; u.tC.value = rd.texture; u.tG.value = this.src.texture; u.tD.value = this.src.depthTexture; r.autoClear = false; r.setRenderTarget(this.a); this.q1.render(r); r.setRenderTarget(this.b); this.q2.render(r); r.setRenderTarget(rd); this.q3.render(r); r.autoClear = ac; } }
