@@ -116,6 +116,24 @@ export function heads(o) { const G = () => new Geo(), both = (k, make) => { o[k]
   }
   for (const k in FACES) { const g = o['brow' + k] = G(), [a, b, slant] = BROWS[k]; for (const s of [-1, 1]) { const u = s > 0 ? b : a; ink(g, onHead, [[s * .058, .376 + u - slant], [s * .096, .389 + u], [s * .13, .386 + u], [s * .158, .37 + u]], t => .0165 * (1 - t * .7) + .002, '#ffffff', .007, 10); } for (let i = 0; i < g.k.length; i++) g.k[i] = 0; }
   const out = [9, 9]; for (const k in HAIR) { const h = HAIR[k](), plain = ['fade', 'hairC', 'beanie'].includes(k); both(k, lo => sculpt(G(), h.f, h.lo, h.hi, lo ? .056 : k === 'beanie' ? .021 : .028, plain ? (k === 'beanie' ? (x, y, z) => .84 + .2 * Math.cos(Math.atan2(x, z) * 26) * (y < .6 ? 1 : 0) : null) : (x, y, z) => { h.f(x, y, z, out); return crease(out) * lerp(.9, 1.04, sst(.1, .6, y)); })); }
+  // Turn the mould around so the visor sits at the nape.
+  const cap = HAIR.hairC();
+  both('backCap', lo => sculpt(G(), (x,y,z)=>cap.f(-x,y,-z),[-.36,.28,-.66],[.36,.68,.36],lo?.056:.028));
+  const shades = o.seaglass = G();
+  for (const s of [-1,1]) {
+    const lens = [[.018,.344],[.083,.355],[.224,.35],[.245,.332],[.223,.231],[.19,.207],[.112,.201],[.056,.22],[.033,.264]];
+    const shape = t => lens.map(([x,y])=>[s*(.13+(x-.13)*t),.28+(y-.28)*t]);
+    print(shades,onHead,shape(1),'#191929',.013,5);
+    print(shades,onHead,shape(.83),'#085463',.018,5);
+    ink(shades,onHead,[[s*.064,.316],[s*.121,.325],[s*.20,.321]],.009,'#7ee8e3',.022);
+    ink(shades,onHead,[[s*.038,.323],[0,.326]],.021,'#191929',.014);
+    ink(shades,onHead,[[0,.161],[s*.04,.171],[s*.081,.148]],.014,'#392221',.009);
+    for(let i=0;i<26;i++){
+      const x=.122+(i%6)*.019+(i%2)*.005,y=.045+Math.floor(i/6)*.023+(i%6)*.009;
+      print(shades,onHead,oval(s*x,y,.004,.005,6),'#532e26',.006,1);
+    }
+  }
+  ink(shades,onHead,[[-.076,.056],[-.055,.026],[0,.021],[.055,.026],[.076,.056]],.017,'#352127',.007);
   both('santa', lo => { const g = sculpt(G(), santaRed, [-.36, .36, -.38], [.5, .92, .36], lo ? .056 : .03), E = SL.P[SL.P.length - 1]; sculpt(g, (x, y, z) => smax(skull(x, .36, z) - .07, Math.abs(y - .455) - .055, .05) - fluff(x, y, z), [-.42, .34, -.42], [.42, .56, .42], lo ? .056 : .026, null, '#f6f8fa', K.raw); return sculpt(g, (x, y, z) => Math.hypot(x - E[0], y - E[1] + .02, z - E[2]) - .082 - fluff(x, y, z), [E[0] - .12, E[1] - .14, E[2] - .12], [E[0] + .12, E[1] + .1, E[2] + .12], lo ? .056 : .026, null, '#f6f8fa', K.raw); });
   both('tee', lo => { const g = addBody(G(), 'shell'); if (!lo) ink(g, onTee, [[-.128, .742], [-.1, .69], [-.05, .655], [0, .645], [.05, .655], [.1, .69], [.128, .742]], .022, '#ffffff', .007, 18); return g; });
   { const g = o.scoop = G(); print(g, onTee, [[-.118, .745], [-.092, .695], [-.046, .665], [0, .656], [.046, .665], [.092, .695], [.118, .745], [.06, .75], [0, .75], [-.06, .75]], '#ffffff', .005, 3, 0); }
