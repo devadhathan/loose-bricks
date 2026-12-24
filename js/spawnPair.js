@@ -1,6 +1,16 @@
 import { THREE, mat, PH } from './core.js';
 import { DESIGN } from './cars.js';
 
+import chiron from './vehicles/chiron.js';
+import defender from './vehicles/defender.js';
+import aston from './vehicles/aston.js';
+import bmw from './vehicles/bmw.js';
+import ferrari from './vehicles/ferrari.js';
+import lamborghini from './vehicles/lamborghini.js';
+import mclaren from './vehicles/mclaren.js';
+import haas from './vehicles/haas.js';
+const packed={chiron, defender, aston, bmw, ferrari, lamborghini, mclaren, haas};
+
 // [asset, display name, handling, paint, length, width, seat height, seat scale, x, z]
 // Keep the two original bays and leave the central aisle and east ramp clear.
 const lineup = [
@@ -63,9 +73,7 @@ function build(vertices, faces, palette, body) {
 }
 
 async function readModel(id,length) {
-  const response=await fetch(new URL('../models/'+id+'.txt',import.meta.url));
-  if (!response.ok) throw Error(response.statusText);
-  const bytes=Uint8Array.from(atob(await response.text()),c=>c.charCodeAt(0));
+  const bytes=Uint8Array.from(atob(packed[id]),c=>c.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const data=new Uint8Array(await new Response(stream).arrayBuffer());
   let offset=0;
