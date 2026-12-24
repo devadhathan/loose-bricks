@@ -46,7 +46,7 @@ export class City {
   }
   lava(x, z) { const g = this.isles.find(g => g.id === 'vol'); if (!g) return false; const i = Math.floor((x - g.X0) / g.C), j = Math.floor((z - g.Z0) / g.C); return i >= 0 && j >= 0 && i < g.nx && j < g.nz && g.T[j * g.nx + i] === 6; }
   isleMesh(g, x, z, r, land) { const m = this.mesh(g, { cast: !land }); this.far.push({ m, x, z, r: r || 40 }); return m; }
-  isleAt(x, z) { return this.isles.find(g => Math.hypot((x - g.x) / g.rx, (z - g.z) / g.rz) < 1.06); }
+  isleAt(x, z) { return this.isles.find(g => g.id==='coast' ? x>=-1510 && x<=-230 && z>=-1350 && z<=-685 && this.height(x,z)>-.95 : Math.hypot((x - g.x) / g.rx, (z - g.z) / g.rz) < 1.06); }
   onRoad(x, z) { if (Math.abs(x) > XW + ROAD || z > HALF + ROAD || z < ZN - ROAD) return false; const m = v => { const q = ((v + HALF) % PITCH + PITCH) % PITCH; return Math.min(q, PITCH - q); }; return m(x) < ROAD || m(z) < ROAD; }
   lawn(x0, z0, x1, z1, y, color, g, kind = K.studs) { g.box((x0 + x1) / 2, y - .08, (z0 + z1) / 2, x1 - x0, .16, z1 - z0, color, K.plastic, .02, kind); const L = { x0, z0, x1, z1, y, c: rgb(color) }; this.lawns.push(L); }
   studRing(mesh, px, pz, R) { // real moulded studs on the ground near the player; further out the shader draws them
