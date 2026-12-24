@@ -1,7 +1,9 @@
 import { THREE, mat, PH } from './core.js';
 import { DESIGN } from './cars.js';
 
-import previews from './vehicles/silhouettes.js';
+import originals from './vehicles/silhouettes.js';
+import additions from './vehicles/extras.js';
+const previews={...originals,...additions};
 
 // [asset, display name, handling, paint, length, width, seat height, seat scale, x, z]
 // Keep the two original bays and leave the central aisle and east ramp clear.
@@ -13,7 +15,9 @@ const lineup = [
   ['ferrari','Ferrari FXX K','ferrin','#dd210e',5.65,2.58,.49,.55,-2,17.2],
   ['lamborghini','Lamborghini Revuelto','sports','#b9da30',5.65,2.46,.39,.5,3,17.2],
   ['mclaren','McLaren Senna GTR','sports','#1469ae',5.65,2.43,.48,.57,8,17.2],
-  ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,13,17.2]
+  ['haas','Haas VF-24 F1','needle','#ebebeb',6.35,2.45,.36,.58,13,17.2],
+  ['corvette','Chevrolet Corvette Stingray','sports','#f8b80c',5.35,2.82,.46,.53,-11.5,6.5],
+  ['bulldozer','Mini Bulldozer','badger','#f8b820',4.25,2.91,1.18,.63,11.5,6.5]
 ];
 const legacy = {
   chiron:[[.18676,.07217,-.31839],[-.18676,.07217,-.31839],[-.1881,.07589,.26183],[.1881,.07589,.26184]],
@@ -167,17 +171,18 @@ export function setDetail(c,near) {
 }
 
 export function rollWheels(c) {
-  for(const wheel of c.axles) wheel.rotation.set(c.spin*.39/wheel.position.y,wheel.position.z>0?c.st*.42:0,0,'YXZ');
+  for(const wheel of c.axles) wheel.rotation.set(c.spin*.39/wheel.position.y,c.assetId!=='bulldozer' && wheel.position.z>0?c.st*.42:0,0,'YXZ');
 }
 
 export function spawnPair(game,garage) {
   const ready=[];
   for(const [id,name,kind,col,length,width,y,k,dx,dz] of lineup){
     const design=DESIGN[kind](col);
+    if(id==='bulldozer') design.mods={...design.mods,mass:1.8,top:.38,acc:.72,grip:1.35};
     const car=game.addCar(kind,garage.x+dx,garage.z+dz,dz>10?Math.PI:0,
       {design,col,y:PH+.06,set:{keep:true,starter:name}});
     car.L=length;car.W=width;
-    car.sit={x:id==='haas'?0:.43,y,z:id==='chiron'?-.22:0,k};
+    car.sit={x:id==='haas'||id==='bulldozer'?0:.43,y,z:id==='bulldozer'?-.8:id==='chiron'?-.22:0,k};
     ready.push(fit(car,id).catch(error=>console.warn(name,error)));
   }
   game.gridReady=Promise.all(ready);
