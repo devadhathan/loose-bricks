@@ -41,12 +41,24 @@ const TOPO = (() => {
   return idx;
 })();
 
+// Corner numbering matches box(): eight corners, three points each, one per face direction
+const PLAIN = (() => { const T = []; for (let a = 0; a < 3; a++) for (const s of [0, 1]) { const u = (a + 1) % 3, v = (a + 2) % 3, at = (x, y) => (s << a | x << u | y << v) * 3 + a; s ? T.push(at(0, 0), at(1, 0), at(1, 1), at(0, 0), at(1, 1), at(0, 1)) : T.push(at(0, 0), at(1, 1), at(1, 0), at(0, 0), at(0, 1), at(1, 1)); } return T; })();
+export const PLAINS = new Set();
+// Shadows never need the bevels
+export const plainShadow = m => { const a = m.onBeforeShadow, b = m.onAfterShadow; let k; m.onBeforeShadow = (...q) => { a.apply(m, q); const g = m.geometry; k = g.index; if (g.lo) g.index = g.lo; }; m.onAfterShadow = (...q) => { b.apply(m, q); m.geometry.index = k; }; };
+// One huge mesh becomes neighbourhood-sized pieces that share its points, so what is behind you is skipped
+export const chunks = (m, size) => { const g = m.geometry, P = g.attributes.position, V = new Map(), put = (idx, k) => { const A = idx.array; for (let i = 0; i < A.length; i += 3) { const x = Math.floor(P.getX(A[i]) / size), z = Math.floor(P.getZ(A[i]) / size), key = x + ',' + z; let c = V.get(key); if (!c) V.set(key, c = { hi: [], lo: [], x: (x + .5) * size, z: (z + .5) * size }); c[k].push(A[i], A[i + 1], A[i + 2]); } }; put(g.hi, 'hi'); put(g.lo, 'lo'); const out = [], B = P.count > 65535 ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute;
+  for (const c of V.values()) { if (!c.hi.length) continue; const q = new THREE.BufferGeometry(); for (const a in g.attributes) q.setAttribute(a, g.attributes[a]); q.hi = q.index = new B(c.hi, 1); q.lo = new B(c.lo, 1); const b = new THREE.Box3(), v = new THREE.Vector3(); for (const i of c.hi) b.expandByPoint(v.fromBufferAttribute(P, i)); q.boundingBox = b; q.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); PLAINS.add(q); const n = new THREE.Mesh(q, m.material); n.castShadow = m.castShadow; n.receiveShadow = m.receiveShadow; n.matrixAutoUpdate = false; n.matrix.copy(m.matrix); n.layers.mask = m.layers.mask; Object.assign(n.userData, m.userData); if (n.castShadow) plainShadow(n); m.parent.add(n); out.push({ m: n, x: q.boundingSphere.center.x, z: q.boundingSphere.center.z, r: q.boundingSphere.radius }); } m.parent.remove(m); PLAINS.delete(g); return out; };
+export const plain = (m, on) => { const g = m.geometry; if (g.lo) g.index = on ? g.lo : g.hi; };
 export class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.i = []; this.j = []; this.li = 0; }
+  // Every shape also leaves behind a plain far-away version: the same points, joined without the bevels
+  sync() { for (let q = this.li; q < this.i.length; q++) this.j.push(this.i[q]); this.li = this.i.length; }
+  far(...t) { for (const q of t) this.j.push(q); this.li = this.i.length; }
   get count() { return this.p.length / 3; }
   // Box by centre and size. topK: kind for the top face. warp(p,n): bends vertices (slopes). ry: turn about its own centre.
   box(x, y, z, w, h, d, color, kind = 0, bev = .018, topK = kind, warp, ry = 0) {
-    const C = rgb(color), base = this.count, H = [w / 2, h / 2, d / 2], b = Math.min(bev, H[0] * .9, H[1] * .9, H[2] * .9), cs = Math.cos(ry), sn = Math.sin(ry);
+    this.sync(); const C = rgb(color), base = this.count, H = [w / 2, h / 2, d / 2], b = Math.min(bev, H[0] * .9, H[1] * .9, H[2] * .9), cs = Math.cos(ry), sn = Math.sin(ry);
     for (let c = 0; c < 8; c++) for (let a = 0; a < 3; a++) {
       const s = [c & 1 ? 1 : -1, c & 2 ? 1 : -1, c & 4 ? 1 : -1];
       const p = [0, 1, 2].map(q => s[q] * (q === a ? H[q] : H[q] - b)), n = [0, 0, 0]; n[a] = s[a];
@@ -56,6 +68,7 @@ export class Geo {
       this.c.push(C[0], C[1], C[2]); this.k.push(a === 1 && s[1] > 0 ? topK : kind);
     }
     for (const t of TOPO) this.i.push(base + t);
+    if (b < .09) { this.li = this.i.length; for (const t of PLAIN) this.j.push(base + t); }
     return this;
   }
   // Box by its low corner
@@ -70,7 +83,7 @@ export class Geo {
   }
   // Rounded-rim cylinder standing on (x,y,z), or lying along x or z
   cyl(x, y, z, r, h, seg, color, kind = 0, axis = 'y', r2 = r, bev = .012) {
-    const C = rgb(color), base = this.count, b = Math.min(bev, r2 * .4, h * .4);
+    this.sync(); const C = rgb(color), base = this.count, b = Math.min(bev, r2 * .4, h * .4);
     const put = (px, py, pz, nx, ny, nz) => {
       if (axis === 'x') this.p.push(x + py, y + pz, z + px), this.n.push(ny, nz, nx);
       else if (axis === 'z') this.p.push(x + px, y + pz * -1, z + py), this.n.push(nx, -nz, ny);
@@ -84,12 +97,14 @@ export class Geo {
     for (let s = 0; s < seg; s++) { const o = base + s * 4;
       for (let q = 0; q < 3; q++) this.i.push(o + q, o + q + 1, o + q + 4, o + q + 1, o + q + 5, o + q + 4);
       this.i.push(o + 3, top, o + 7, o, o + 4, bot); }
+    this.li = this.i.length; if (r < .16) { const m = seg > 5 ? Math.max(2, Math.round(seg / 5)) : 1; for (let s = 0; s < seg; s += m) { const e = Math.min(seg, s + m), o = base + s * 4, q = base + e * 4; this.j.push(o + 1, o + 2, q + 1, o + 2, q + 2, q + 1, o + 2, top, q + 2); } } else { const m = seg > 9 && r < 1.2 ? 2 : 1; for (let s = 0; s < seg; s += m) { const e = Math.min(seg, s + m), o = base + s * 4, q = base + e * 4; this.j.push(o + 1, o + 2, q + 1, o + 2, q + 2, q + 1, o + 2, top, q + 2, o + 1, q + 1, bot); } }
     return this;
   }
   stud(x, y, z, color, seg = 12, kind = 0) { // light version of cyl: no underside, soft rim
-    const C = rgb(color), b = this.count, V = (a, h, r, n) => { const c = Math.cos(a), s = Math.sin(a); this.p.push(x + c * r, y + h, z + s * r); this.n.push(n ? c : 0, n ? 0 : 1, n ? s : 0); this.c.push(...C); this.k.push(kind); };
+    this.sync(); const C = rgb(color), b = this.count, V = (a, h, r, n) => { const c = Math.cos(a), s = Math.sin(a); this.p.push(x + c * r, y + h, z + s * r); this.n.push(n ? c : 0, n ? 0 : 1, n ? s : 0); this.c.push(...C); this.k.push(kind); };
     for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; V(a, 0, .12, 1); V(a, .068, .12, 1); V(a, .08, .108, 0); } if (seg > 10) { for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; V(a, .08, .07, 0); V(a, .068, .058, 0); } } V(0, seg > 10 ? .068 : .08, 0, 0);
     const hi = seg > 10, mid = b + seg * (hi ? 5 : 3); for (let i = 0; i < seg; i++) { const o = b + i * 3, q = b + (i + 1) % seg * 3; this.i.push(o, o + 1, q, o + 1, q + 1, q, o + 1, o + 2, q + 1, o + 2, q + 2, q + 1); if (hi) { const u = b + seg * 3 + i * 2, w = b + seg * 3 + (i + 1) % seg * 2; this.i.push(o + 2, u, q + 2, u, w, q + 2, u, u + 1, w, u + 1, w + 1, w, u + 1, mid, w + 1); } else this.i.push(o + 2, mid, q + 2); }
+    this.li = this.i.length; { const m = seg > 7 ? 2 : 1; for (let i = 0; i < seg; i += m) { const o = b + i * 3, q = b + (i + m) % seg * 3; this.j.push(o, o + 1, q, o + 1, q + 1, q, o + 1, mid, q + 1); } }
     return this; }
   // Curved brick: full height at the back, sweeping down in a quarter ellipse. dir as for slope.
   curve(x, y, z, w, h, d, color, kind = 0, dir = 0, low = .1, n = 9) {
@@ -98,16 +113,17 @@ export class Geo {
     const b = Math.min(.02, W * .1); let pr; for (const [Z, Y, t, q] of P) { const l = Math.hypot(t / L, q / (h * (1 - low))) || 1, ny = q / (h * (1 - low)) / l, nz = t / L / l, r = [put([-W / 2 + b, Y, Z], [0, ny, nz]), put([W / 2 - b, Y, Z], [0, ny, nz]), put([-W / 2, Y - b, Z], [-1, 0, 0]), put([W / 2, Y - b, Z], [1, 0, 0]), put([-W / 2, -h / 2, Z], [-1, 0, 0]), put([W / 2, -h / 2, Z], [1, 0, 0])]; if (pr) this.i.push(pr[0], r[0], r[1], pr[0], r[1], pr[1], pr[2], r[2], pr[0], r[2], r[0], pr[0], pr[1], r[1], pr[3], r[1], r[3], pr[3], pr[4], r[4], pr[2], r[4], r[2], pr[2], pr[3], r[3], pr[5], r[3], r[5], pr[5]); pr = r; }
     const f = (Z, Y, m) => { const q = [put([-W / 2, -h / 2, Z], [0, 0, m]), put([W / 2, -h / 2, Z], [0, 0, m]), put([W / 2, Y, Z], [0, 0, m]), put([-W / 2, Y, Z], [0, 0, m])]; m > 0 ? this.i.push(q[0], q[1], q[2], q[0], q[2], q[3]) : this.i.push(q[0], q[2], q[1], q[0], q[3], q[2]); }; f(L / 2, -h / 2 + h * low, 1); f(-L / 2, h / 2, -1); return this; }
   // Soft moulded box with properly round edges
-  soft(x, y, z, w, h, d, r, color, kind = 0) { if (r < .055) return this.box(x, y, z, w, h, d, color, kind, r * .7); const C = rgb(color), H = [w / 2, h / 2, d / 2], E = [[-1, -1], [-1, -.5], [-1, 0], [1, 0], [1, .5], [1, 1]], m = 6; r = Math.min(r, ...H);
+  soft(x, y, z, w, h, d, r, color, kind = 0) { if (r < .055) return this.box(x, y, z, w, h, d, color, kind, r * .7); this.sync(); const C = rgb(color), H = [w / 2, h / 2, d / 2], E = [[-1, -1], [-1, -.5], [-1, 0], [1, 0], [1, .5], [1, 1]], m = 6; r = Math.min(r, ...H);
     for (let a = 0; a < 3; a++) for (const s of [-1, 1]) { const u = (a + 1) % 3, v = (a + 2) % 3, b = this.count; for (const [su, eu] of E) for (const [sv, ev] of E) { const e = [0, 0, 0], I = [0, 0, 0]; e[a] = s; e[u] = eu; e[v] = ev; const l = Math.hypot(...e); I[a] = s * (H[a] - r); I[u] = su * (H[u] - r); I[v] = sv * (H[v] - r); this.p.push(x + I[0] + e[0] / l * r, y + I[1] + e[1] / l * r, z + I[2] + e[2] / l * r); this.n.push(e[0] / l, e[1] / l, e[2] / l); this.c.push(...C); this.k.push(kind); }
-      for (let i = 0; i < m - 1; i++) for (let j = 0; j < m - 1; j++) { const o = b + i * m + j; s > 0 ? this.i.push(o, o + m, o + m + 1, o, o + m + 1, o + 1) : this.i.push(o, o + m + 1, o + m, o, o + 1, o + m + 1); } } return this; }
+      for (let i = 0; i < m - 1; i++) for (let j = 0; j < m - 1; j++) { const o = b + i * m + j; s > 0 ? this.i.push(o, o + m, o + m + 1, o, o + m + 1, o + 1) : this.i.push(o, o + m + 1, o + m, o, o + 1, o + m + 1); }
+      { const o = b, e = b + (m - 1) * m, z = m - 1; s > 0 ? this.j.push(o, e, e + z, o, e + z, o + z) : this.j.push(o, e + z, e, o, o + z, e + z); } } this.li = this.i.length; return this; }
   // Flat rectangle facing up
   flat(x0, z0, x1, z1, y, color, kind) { const C = rgb(color), b = this.count;
     for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]) { this.p.push(x, y, z); this.n.push(0, 1, 0); this.c.push(...C); this.k.push(kind); }
     this.i.push(b, b + 1, b + 2, b, b + 2, b + 3); return this; }
-  build() { const g = new THREE.BufferGeometry();
+  build(far) { this.sync(); const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); { const n = new Int8Array(this.count * 4), c = new Uint16Array(this.count * 4), k = new Uint8Array(this.count * 4); for (let i = 0, m = this.count; i < m; i++) { for (let q = 0; q < 3; q++) { n[i * 4 + q] = Math.round(this.n[i * 3 + q] * 127); c[i * 4 + q] = Math.round(clamp(this.c[i * 3 + q], 0, 1) * 65535); } k[i * 4] = this.k[i]; } const I = (a, s, o, z) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(a, 4), s, o, z); g.setAttribute('normal', I(n, 3, 0, true)); g.setAttribute('color', I(c, 3, 0, true)); g.setAttribute('aK', I(k, 1, 0, false)); }
-    g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere(); return g; }
+    g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere(); if (far && this.i.length > 600 && this.j.length < this.i.length * .8) { g.hi = g.index; g.lo = this.count > 65535 ? new THREE.Uint32BufferAttribute(this.j, 1) : new THREE.Uint16BufferAttribute(this.j, 1); PLAINS.add(g); g.addEventListener('dispose', () => PLAINS.delete(g)); } return g; }
 }
 
 // One physically based material draws everything. Seams, studs, scratches and lamps are worked out per pixel from the kind.
@@ -328,7 +344,7 @@ export class World {
     }
     this.refTarget=this.rrt; this.refHeight=y; this.refAt=now;
     M.position.set(p.x, 2 * y - p.y, p.z); M.up.set(u.x, -u.y, u.z); M.lookAt(p.x + f.x, 2 * y - p.y - f.y, p.z + f.z); M.projectionMatrix.copy(C.projectionMatrix); M.projectionMatrixInverse.copy(C.projectionMatrixInverse); M.updateMatrixWorld(); M.layers.set(1);
-    U.uRefM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(M.projectionMatrix).multiply(M.matrixWorldInverse); const dm = this.dummy ||= new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); dm.needsUpdate = !this.dummyUp; this.dummyUp = 1; U.tRef.value = dm; { const P = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y - .02).applyMatrix4(M.matrixWorldInverse), c = new THREE.Vector4(P.normal.x, P.normal.y, P.normal.z, P.constant), e = M.projectionMatrix.elements, q = new THREE.Vector4((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); c.multiplyScalar(2 / c.dot(q)); e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w; } const undo = this.refl.show(), au = r.shadowMap.needsUpdate, tm = r.toneMapping; r.shadowMap.needsUpdate = false; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.rrt); r.clear(); r.render(this.scene, M); r.setRenderTarget(null); r.toneMapping = tm; r.shadowMap.needsUpdate = au; undo(); U.tRef.value = this.rrt.texture; U.uRef.value = 1; }
+    U.uRefM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(M.projectionMatrix).multiply(M.matrixWorldInverse); const dm = this.dummy ||= new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); dm.needsUpdate = !this.dummyUp; this.dummyUp = 1; U.tRef.value = dm; { const P = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y - .02).applyMatrix4(M.matrixWorldInverse), c = new THREE.Vector4(P.normal.x, P.normal.y, P.normal.z, P.constant), e = M.projectionMatrix.elements, q = new THREE.Vector4((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); c.multiplyScalar(2 / c.dot(q)); e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w; } const undo = this.refl.show(), au = r.shadowMap.needsUpdate, tm = r.toneMapping; r.shadowMap.needsUpdate = false; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.rrt); r.clear(); this.flat = true; const was = []; for (const g of PLAINS) { was.push(g.index); g.index = g.lo; } r.render(this.scene, M); { let q = 0; for (const g of PLAINS) g.index = was[q++]; } this.flat = false; r.setRenderTarget(null); r.toneMapping = tm; r.shadowMap.needsUpdate = au; undo(); U.tRef.value = this.rrt.texture; U.uRef.value = 1; }
   mirror(M, x, y, z, w) { // rear-view: the light city drawn small, every other frame
     const r = this.renderer, c = this.mcam ||= new THREE.PerspectiveCamera(24, 3.4, .5, 420); if (!this.mrt) { this.mrt = new THREE.WebGLRenderTarget(340, 100, { type: THREE.HalfFloatType }); this.mrt.texture.wrapS = THREE.RepeatWrapping; this.mrt.texture.repeat.x = -1; this.glassM = new THREE.Mesh(new THREE.PlaneGeometry(1, .28), new THREE.MeshBasicMaterial({ map: this.mrt.texture, fog: false })); this.glassM.userData.noAO = true; this.scene.add(this.glassM); }
     const g = this.glassM; g.visible = !!M; if (!M) return; g.matrixAutoUpdate = false; g.matrix.copy(M).multiply(tmp.m3.makeRotationY(Math.PI - .0).setPosition(x, y, z)).scale(tmp.v.set(w, w, 1)); if ((this.mn = (this.mn || 0) + 1) % 2 || !this.refl) return; c.position.set(x, y + .25, z - 1).applyMatrix4(M); c.quaternion.setFromRotationMatrix(M); c.updateMatrixWorld(); c.layers.set(1); c.layers.enable(2); g.visible = false; const undo = this.refl.show(true), a = r.shadowMap.needsUpdate, u = U.uRef.value, tm = r.toneMapping; U.uRef.value = 0; r.shadowMap.needsUpdate = false; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(this.mrt); r.clear(); r.render(this.scene, c); r.setRenderTarget(null); r.toneMapping = tm; r.shadowMap.needsUpdate = a; U.uRef.value = u; undo(); g.visible = true; }
