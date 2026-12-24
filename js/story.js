@@ -7,16 +7,31 @@ export const CHAPTERS = [
 export const chapterOf = id => CHAPTERS.findIndex(c => c.jobs.includes(id));
 export const unlocked = (done, i) => i === 0 || (unlocked(done, i - 1) && CHAPTERS[i - 1].jobs.filter(j => done[j]).length >= CHAPTERS[i - 1].need);
 export const finished = done => !!done.finale;
-export const open = (done, id) => { const i = chapterOf(id), c = CHAPTERS[i]; if (!unlocked(done, i)) return false; if (finished(done)) return true; if (done[id]) return false; return !c.inOrder || c.jobs.slice(0, c.jobs.indexOf(id)).every(j => done[j]); };
+// Glasswater is a separate story. Existing campaign saves retain their chapter.
+export const coastArc = ['deadAir','carbon','relay','spool'];
+export const open = (done, id) => {
+  if(id==='coastRun')return true;
+  if(id==='onAir'||id==='deeds')return !!done.spool&&!done.onAir&&!done.deeds;
+  const index=coastArc.indexOf(id);
+  if(index>=0)return !done[id] && (!index || !!done[coastArc[index-1]]);
+ const i = chapterOf(id), c = CHAPTERS[i]; if (!unlocked(done, i)) return false; if (finished(done)) return true; if (done[id]) return false; return !c.inOrder || c.jobs.slice(0, c.jobs.indexOf(id)).every(j => done[j]); };
 export const current = done => { let i = 0; while (i < CHAPTERS.length - 1 && unlocked(done, i + 1)) i++; return i; };
 export const VAIL = { name: 'Magnus Vail', look: { skin: '#f0c8a0', shirt: '#f0ede4', pants: '#1b2433', hair: '#d9dcdd', ht: 'hairA', face: 'headC', ex: [['suit', '#1b2433'], ['chain', '#fff']] } };
 export const INTRO = [
   ['Mags', 'My dad laid the first brick of Snap Garage. Said a good building is just a promise with corners.'],
   ['Mags', 'Last month bricks started falling off the bakery. Then the bank. Now my roof leaks studs.'],
   ['Mags', 'And today a letter: Vail Holdings will take the garage "off my hands". Thirty days.'],
-  ['Mags', 'So. We need money, we need friends, and we need to know why this city is coming loose.']];
+  ['Mags', 'Finn is waiting outside with a broken radio. Something on the coast is coming loose too.']];
 // before and after each job. @ is whoever hands out the work, * is whoever you are playing
 export const LINES = {
+  deadAir: [[["@","My sister Kit used to call me every night at eleven on this radio. Last night I heard a demolition countdown."],["*","Where is she?"],["@","Prism Beach. Take the radio. The dial sticks, so give it a minute."]],[["@","That is my sister on the tape. And that clicking sound?"],["*","A survey hammer. Someone is marking the foundations."],["@","Find Kit by the blue hotels. Tell her I kept the radio."]]],
+  carbon: [[["@","My brother Finn thinks I quit the station. I was fired for asking about these numbers."],["*","They match the ones under Snap Garage."],["@","Follow the tags west. Every one is a house somebody still lives in."]],[["@","Look at the dates. They sold the houses before they even surveyed them."],["*","Who signed?"],["@","Vail. But the witness signature is mine. I never signed a thing."]]],
+  relay: [[["@","Kit sent me her old broadcast logs. Somebody cut out eleven minutes."],["*","Can we get them back?"],["@","Two relay boxes keep a backup. The last one is still blinking."]],[["@","We have the eleven minutes. Vail ordered the foundations removed while people slept."],["*","We need the original tape."],["@","His courier drives a silver coupe. Kit knows where he parks."]]],
+  spool: [[["@","My voice is on the tape too. I read their evacuation notice live on air."],["*","You thought it was real."],["@","I need people to hear what happened afterwards. Get me that car."]],[["@","We can broadcast the tape from Lantern Ridge, or trade it for the signed deeds."],["*","What do we lose?"],["@","Broadcast it and the deeds vanish. Make the trade and Vail walks. Choose one job at Saltworks."]]],
+  onAir: [[["@","This is the broadcast. Once that red light comes on, nobody can take it back."],["*","Give me the tape."]],[["@","The whole coast heard him. The demolition crew walked off the job."],["*","What about the houses?"],["@","Still in court. But tonight, every porch light in Tidebreak is on."]]],
+  deeds: [[["@","I want the houses back. Once we hand over the tape, Kit loses her proof."],["*","Then count every deed before we leave."]],[["@","Forty-six families got their keys. Vail called it a generous donation."],["*","Did Kit come home?"],["@","She left the radio on my steps. It was tuned to eleven."]]],
+  coastRun: [[["@","I timed the whole coast in a delivery van. Think you can beat me?"],["*","How much time do I get?"],["@","Two minutes. Bring your own wheels."]],[["@","You made it. I suppose I should mention the van was empty."],["*","Next time we race with the parcels."]]],
+
   borrow: [[['@', 'You want quick money, I know a quick car. Red coupe, parked by the plaza, owner is asleep.'], ['*', 'Whose is it?'], ['@', 'Some Vail Holdings manager. He sends eviction letters from it.'], ['*', 'Then I am only returning the favour.']], [['@', 'Lovely. There was a folder under the seat. Maps of the city, with one brick circled on every block.'], ['*', 'Why would anyone circle a brick?']]],
   crates: [[['@', 'Three crates, three pick-ups, no questions. The labels say "garden ornaments".'], ['*', 'They look heavy for gnomes.'], ['@', 'That was nearly a question.']], [['@', 'Paid in full. Between us, one split open. Just a single old brick in there, wrapped like a baby.'], ['*', 'Who is the buyer?'], ['@', 'V. Only ever signs V.']]],
   post: [[['@', 'My pigeons will not fly over Northside. Bricks keep falling past them. So the parcels sit where they dropped.'], ['*', 'You want me to be the pigeon.'], ['@', 'With better manners, I hope.']], [['@', 'All six! One of these is addressed to the Archivist. She collects old city plans. You should meet her, in time.']]],
